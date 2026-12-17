@@ -16,7 +16,7 @@ A production-ready boilerplate for building browser extension user interfaces. W
 
 It guarantees comprehensive CSS isolation: your extension styles will not affect the host page, and the host page's CSS will not interfere with your extension.
 
-**Technology Stack:** WXT 0.21, `@webext-core` (messaging and proxy-service), Mantine 9.3 (native CSS variables, no Emotion dependency), Tailwind 4 (strictly namespaced), and CSS Modules.
+**Technology Stack:** WXT 0.21, `@webext-core` (messaging and proxy-service), Mantine 9.9 (native CSS variables, no Emotion dependency), Tailwind 4 (strictly namespaced), and CSS Modules.
 
 ## Why this template?
 
@@ -51,7 +51,8 @@ To evaluate in-page injected UIs, serve the local test host pages with `python3 
 2. **Define the Manifest:** Adjust the `name` and `permissions` within the `manifest` function in `wxt.config.ts`. Target Manifest V3 (MV3); WXT automatically manages the down-conversion for Firefox.
 3. **Pin the Extension ID (Optional):** Copy `.env.example` to `.env` and set the `WXT_EXTENSION_KEY`. This securely injects your manifest `key` via environment variables. Only variables prefixed with `WXT_` or `VITE_` are included in the build output. Always maintain secrets in `.env`, not in committed configuration files.
 4. **Add UI Surfaces:** Every entry point under `src/entrypoints/` mounts a React application from `src/react-app/apps/`. To introduce a new surface, duplicate an existing app directory and configure the corresponding entry point.
-5. **Scope the Content Script:** The demo content script matches every `http`/`https` page (`matches` in `src/entrypoints/content/index.tsx`) and — since content scripts cannot be code-split — ships the full Mantine + React bundle (~800 kB JS including CSS) into each of them. Fine for a demo; for a real product, narrow `matches` to the sites you actually target, or keep the broad match but mount the UI on user action. Deferring the mount saves rendering work; each matching page still receives the full script. Broad host access also draws extra scrutiny in store review.
+   Tailwind scans `src/` and skips tests. For components outside `src/`, add an `@source` path relative to `src/react-app/styles/global.css` in that file.
+5. **Scope the Content Script:** The demo content script matches every `http`/`https` page (`matches` in `src/entrypoints/content/index.tsx`) and — since content scripts cannot be code-split — ships the full Mantine + React bundle (~855 kB JS including CSS) into each of them. Fine for a demo; for a real product, narrow `matches` to the sites you actually target, or keep the broad match but mount the UI on user action. Deferring the mount saves rendering work; each matching page still receives the full script. Broad host access also draws extra scrutiny in store review.
 
 ### Build & Deploy
 
@@ -255,7 +256,10 @@ Popups, side panels, options pages, and tabs are pre-configured with `documentSu
 - Event isolation is only guaranteed during the bubble phase.
 - The focus bridge relays only Tab (every other key stays fully isolated). `document` listeners receive a copy of the event (`isTrusted` is `false`, `target` is a private element); capture-phase `document` listeners, and keydown listeners registered before the first relaying shadow root is bridged, are not mirrored. All code in the content-script world sees `document.activeElement` resolved into the shadow roots.
 - A satellite's floating layers (Popover, Tooltip, Menu, Select/Combobox dropdowns) render in the host surface, a different shadow root from their trigger, so ID-based ARIA links between the two (`aria-controls`, `aria-labelledby`, `aria-describedby`, `aria-activedescendant`) do not resolve: screen readers lose the layer's name and description, and a Select does not announce the active option. Put interactions that need these, especially Select/Combobox, in the host surface rather than in a satellite.
-- Mantine's `Modal` and `Drawer` listen for `Escape` on `window` in the capture phase, where Shadow DOM retargets `event.target` to the shadow host. Consequently `data-mantine-stop-propagation` on an inner `Select`/`Combobox` or `Menu` is hidden at `window`, so pressing `Escape` while such a dropdown is open inside a shadow `Modal`/`Drawer` closes the enclosing `Modal`/`Drawer` too (set `closeOnEscape={false}` or guard `onClose` if nested `Escape` dismissal must only close the inner dropdown).
+- In a shadow `Modal` or `Drawer`, Escape closes just the menu when focus is inside a `Menu` dropdown. If focus stays on a `Select` or `Combobox` input, Escape can also close the dialog. Guard its `onClose` or set `closeOnEscape={false}` when needed.
+- For `Tour.Step` targets inside a shadow root, pass a React ref. String selectors search the page document. Shadow surfaces disable automatic tour scrolling and global arrow shortcuts to leave the host page in control. Use the navigation buttons or include `Tour.Navigation` in a custom tour.
+- Keep `Mentions` and `DownloadTrigger` in extension-owned documents. Both temporarily append elements to `document.body`. In a shadow root, `Menubar` can open a dropdown with an arrow key but leave focus on the trigger because it looks up items in the document.
+- Use `FloatingWindow` dragging, `FloatingWindow.ResizeHandle` and `AppShell` resizing only in extension-owned documents. These interactions change `user-select` on `document.body`, and `AppShell` also changes `cursor`. Shadow surfaces disable drag dismissal for notifications to preserve the host page’s text selection settings.
 
 ---
 

@@ -16,7 +16,7 @@
 
 本模板提供绝对的 CSS 隔离保障：扩展样式不会污染宿主页面，同时宿主页面的全局样式也无法干扰扩展的正常显示。
 
-**技术栈：** WXT 0.21、`@webext-core`（消息通信与 RPC 服务）、Mantine 9.3（原生 CSS 变量，完全移除 Emotion 依赖）、Tailwind 4（严格的命名空间隔离）以及 CSS Modules。
+**技术栈：** WXT 0.21、`@webext-core`（消息通信与 RPC 服务）、Mantine 9.9（原生 CSS 变量，完全移除 Emotion 依赖）、Tailwind 4（严格的命名空间隔离）以及 CSS Modules。
 
 ## 为什么选择这个模板？
 
@@ -51,7 +51,8 @@ pnpm dev:firefox         # Firefox
 2. **配置 Manifest：** 在 `wxt.config.ts` 的 `manifest` 函数中调整 `name` 与 `permissions`。请遵循 Manifest V3（MV3）标准编写，WXT 会在构建时自动处理针对 Firefox 的降级转换。
 3. **固定扩展 ID（可选）：** 复制 `.env.example` 为 `.env` 文件，并设定 `WXT_EXTENSION_KEY`。此举可通过环境变量安全注入 Manifest 的 `key`，避免硬编码。仅以 `WXT_` 或 `VITE_` 开头的环境变量会被打包入构建产物。请始终将敏感信息留存于 `.env` 中，切勿提交至版本库。
 4. **添加 UI 界面：** `src/entrypoints/` 目录下的每个入口文件均负责挂载 `src/react-app/apps/` 中的一个 React 应用。若需新增界面，只需复制现有应用目录并配置对应的入口文件即可。
-5. **收窄 Content Script 作用域：** 演示用 content script 会匹配所有 `http`/`https` 页面（见 `src/entrypoints/content/index.tsx` 的 `matches`），而 content script 无法代码分割，因此每个页面都会被注入完整的 Mantine + React 产物（约 800 kB JS，已包含 CSS）。作为演示没有问题；实际产品应将 `matches` 收窄到真正的目标站点，或保持宽匹配但等到用户操作时再挂载 UI。延迟挂载可以省去当下的渲染开销，每个匹配页面仍会收到完整脚本。过宽的宿主权限也会在应用商店审核中招致额外审查。
+   Tailwind 默认扫描 `src/` 并排除测试文件。若组件位于 `src/` 之外，请在 `src/react-app/styles/global.css` 中用 `@source` 添加相对于该文件的路径。
+5. **收窄 Content Script 作用域：** 演示用 content script 会匹配所有 `http`/`https` 页面（见 `src/entrypoints/content/index.tsx` 的 `matches`），而 content script 无法代码分割，因此每个页面都会被注入完整的 Mantine + React 产物（约 855 kB JS，已包含 CSS）。作为演示没有问题；实际产品应将 `matches` 收窄到真正的目标站点，或保持宽匹配但等到用户操作时再挂载 UI。延迟挂载可以省去当下的渲染开销，每个匹配页面仍会收到完整脚本。过宽的宿主权限也会在应用商店审核中招致额外审查。
 
 ### 构建与发布
 
@@ -255,7 +256,10 @@ Surface 与 Satellite 会在各自的 shadow root 上拦截 `keydown` / `keyup` 
 - 本框架提供的事件隔离机制目前仅在事件的冒泡阶段（Bubble Phase）生效。
 - 焦点桥接只转发 Tab（其余按键保持完全隔离）。`document` 监听器收到的是事件副本（`isTrusted` 为 `false`，`target` 是一个私有元素）；捕获阶段的 `document` 监听器，以及在首个负责转发的 shadow root 接入桥接之前注册的 keydown 监听器，不会被镜像。内容脚本 world 中的所有代码读到的 `document.activeElement` 都会解析到 shadow root 内部。
 - Satellite 的浮层（Popover、Tooltip、Menu、Select/Combobox 下拉）渲染在宿主 Surface 中，与触发元素分属不同的 shadow root，两者之间基于 ID 的 ARIA 关联（`aria-controls`、`aria-labelledby`、`aria-describedby`、`aria-activedescendant`）无法解析：读屏软件读不到浮层的名称和描述，Select 也不会播报当前选项。需要这些关联的交互（尤其是 Select/Combobox）请放在宿主 Surface 中，而不是 Satellite 中。
-- Mantine 的 `Modal` 和 `Drawer` 在 `window` 捕获阶段监听 `Escape`，而 Shadow DOM 会将 `event.target` 重定向为 shadow 宿主元素，导致内部 `Select`/`Combobox` 或 `Menu` 上的 `data-mantine-stop-propagation` 属性在 `window` 层不可见；因此在 shadow `Modal`/`Drawer` 内打开下拉框时按 `Escape` 会连带关闭外层 `Modal`/`Drawer`（若需仅关闭内层下拉框，请设置 `closeOnEscape={false}` 或在 `onClose` 中保护）。
+- 在 Shadow DOM 的 `Modal` 或 `Drawer` 内，焦点位于 `Menu` 下拉层时，Escape 只关闭菜单。焦点留在 `Select` 或 `Combobox` 输入框时，Escape 可能同时关闭外层对话框。需要保留对话框时，请在其 `onClose` 中判断，或设置 `closeOnEscape={false}`。
+- `Tour.Step` 定位 shadow root 内的元素时请传 React ref。字符串选择器会搜索宿主文档。为避免滚动宿主页面或拦截其方向键，Shadow Surface 默认关闭导览自动滚动和全局方向键快捷键。可使用导览按钮，自定义导览可加入 `Tour.Navigation`。
+- `Mentions` 和 `DownloadTrigger` 会临时向 `document.body` 添加元素，请仅在扩展自有页面使用。`Menubar` 在文档中查找菜单项，因此在 shadow root 内用方向键打开菜单时，焦点可能停在触发按钮上。
+- 请仅在扩展自有页面使用 `FloatingWindow` 拖动、`FloatingWindow.ResizeHandle` 和 `AppShell` 尺寸调整功能。这些操作会修改 `document.body` 的 `user-select`，`AppShell` 还会修改 `cursor`。为保留宿主页面的文本选择设置，Shadow Surface 已禁用通知的拖动关闭功能。
 
 ---
 

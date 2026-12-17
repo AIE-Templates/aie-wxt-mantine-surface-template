@@ -84,12 +84,12 @@ const modal = (trapFocus?: boolean) => (
   </>
 );
 
-it('wraps Tab and Shift+Tab at the ends of a Modal', async () => {
+it('moves focus past disabled controls and wraps Tab and Shift+Tab inside a Modal', async () => {
   const { shadowRoot, byId, tab } = await mount(modal());
   expect(shadowRoot.activeElement).toBe(byId('first'));
-  expect(tab().defaultPrevented).toBe(false);
+  expect(tab().defaultPrevented).toBe(true);
+  expect(shadowRoot.activeElement).toBe(byId('last'));
 
-  byId('last').focus();
   expect(tab().defaultPrevented).toBe(true);
   expect(shadowRoot.activeElement).toBe(byId('first'));
 
@@ -176,10 +176,7 @@ it('wraps inside a trapFocus Popover opened from a Modal, not inside the Modal',
       {popover(true)}
     </Modal>
   );
-  // Both traps are active and both listeners run, in Mantine's registration
-  // order: the Popover's wraps first, so the Modal's no longer sees focus on
-  // its own last tabbable (which is also `pop-b`). Reversed, focus would land
-  // on `first`.
+  // The inner trap must own Tab in both directions while its dropdown has focus.
   byId('pop-b').focus();
   expect(tab().defaultPrevented).toBe(true);
   expect(shadowRoot.activeElement).toBe(byId('pop-a'));
@@ -335,6 +332,23 @@ it.each(['run', 'remove', 'abort'])('releases the old signal after %s and allows
   document.dispatchEvent(new KeyboardEvent('keydown'));
   expect(listener.handleEvent).toHaveBeenCalledTimes(action === 'run' ? 1 : 0);
   next.abort();
+});
+
+it('aborts both registrations and allows a fresh registration of the callback', async () => {
+  const { tab } = await mount(<button>plain</button>);
+  const listener = vi.fn(function (this: unknown) {
+    expect(this).toBe(document);
+  });
+  const controller = new AbortController();
+  document.addEventListener('keydown', listener, { signal: controller.signal });
+  tab();
+  controller.abort();
+  tab();
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+  expect(listener).toHaveBeenCalledTimes(1);
+  document.addEventListener('keydown', listener, { once: true });
+  tab();
+  expect(listener).toHaveBeenCalledTimes(2);
 });
 
 it('leaves Tab to the IME while an input inside a focus trap is composing', async () => {

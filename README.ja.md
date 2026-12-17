@@ -16,7 +16,7 @@
 
 本テンプレートは完全なCSSの分離を保証します。拡張機能のスタイル設定がホストページに影響を与えることはなく、またホストページのCSSが拡張機能に干渉することもありません。
 
-**技術スタック:** WXT 0.21、`@webext-core` (メッセージングおよびプロキシサービス)、Mantine 9.3 (ネイティブCSS変数のみを使用し、Emotionには非依存)、Tailwind 4 (厳密な名前空間による分離)、および CSS Modules。
+**技術スタック:** WXT 0.21、`@webext-core` (メッセージングおよびプロキシサービス)、Mantine 9.9 (ネイティブCSS変数のみを使用し、Emotionには非依存)、Tailwind 4 (厳密な名前空間による分離)、および CSS Modules。
 
 ## このテンプレートを選ぶ理由
 
@@ -51,7 +51,8 @@ pnpm dev:firefox         # Firefox
 2. **Manifest の構成:** `wxt.config.ts` 内の `manifest` 関数にて `name` と `permissions` を調整してください。実装は Manifest V3 (MV3) に準拠して行います。Firefox向けのMV2へのダウングレードは、ビルド時にWXTが自動的に処理します。
 3. **拡張機能IDの固定 (任意):** `.env.example` を `.env` にコピーし、`WXT_EXTENSION_KEY` を設定します。これにより、環境変数を通じてマニフェストの `key` が安全に注入されます。ビルド出力に組み込まれるのは `WXT_` または `VITE_` で始まる環境変数のみです。機密情報はバージョン管理対象外の `.env` で厳重に管理してください。
 4. **UIの追加:** `src/entrypoints/` 配下の各エントリーポイントは、`src/react-app/apps/` にあるReactアプリケーションをマウントする役割のみを担います。新しい画面を追加する場合は、既存のアプリディレクトリを複製し、対応するエントリーポイントを設定してください。
-5. **コンテンツスクリプトのスコープ制限:** デモ用のコンテンツスクリプトはすべての `http`/`https` ページにマッチし（`src/entrypoints/content/index.tsx` の `matches`）、コンテンツスクリプトはコード分割できないため、各ページに Mantine + React のフルバンドル（CSS を含む約 800 kB の JS）が注入されます。デモとしては問題ありませんが、実際の製品では `matches` を対象サイトに絞り込むか、広いマッチのままユーザー操作時に UI をマウントしてください。マウントを遅らせると初期描画の負荷を抑えられますが、マッチした各ページには引き続きスクリプト全体が注入されます。広範なホスト権限はストア審査でも追加の精査対象になります。
+   Tailwind はテストを除く `src/` をスキャンします。`src/` の外にコンポーネントを置く場合は、`src/react-app/styles/global.css` にそのファイルからの相対パスを `@source` で追加してください。
+5. **コンテンツスクリプトのスコープ制限:** デモ用のコンテンツスクリプトはすべての `http`/`https` ページにマッチし（`src/entrypoints/content/index.tsx` の `matches`）、コンテンツスクリプトはコード分割できないため、各ページに Mantine + React のフルバンドル（CSS を含む約 855 kB の JS）が注入されます。デモとしては問題ありませんが、実際の製品では `matches` を対象サイトに絞り込むか、広いマッチのままユーザー操作時に UI をマウントしてください。マウントを遅らせると初期描画の負荷を抑えられますが、マッチした各ページには引き続きスクリプト全体が注入されます。広範なホスト権限はストア審査でも追加の精査対象になります。
 
 ### ビルドとデプロイ
 
@@ -255,7 +256,10 @@ Surface と Satellite は、ホストページのショートカットが発火�
 - 提供されるイベント隔離機能は、現在バブリングフェーズ (bubble phase) でのみ有効です。
 - フォーカスブリッジが中継するのは Tab のみです（他のキーは完全に隔離されたままです）。`document` リスナーが受け取るのはイベントのコピーであり（`isTrusted` は `false`、`target` は非公開の要素）、キャプチャフェーズの `document` リスナーと、中継を行う最初の shadow root をブリッジする前に登録された keydown リスナーはミラーされません。コンテンツスクリプトの world 内のすべてのコードから、`document.activeElement` は shadow root の内側まで解決された値として見えます。
 - Satellite のフローティングレイヤー（Popover、Tooltip、Menu、Select/Combobox のドロップダウン）はホスト Surface 内に描画され、トリガーとは別の shadow root に属するため、両者間の ID ベースの ARIA 関連付け（`aria-controls`、`aria-labelledby`、`aria-describedby`、`aria-activedescendant`）は解決されません。スクリーンリーダーはレイヤーの名前と説明を取得できず、Select はアクティブな選択肢を読み上げません。これらが必要な操作（特に Select/Combobox）は、Satellite ではなくホスト Surface に配置してください。
-- Mantine の `Modal` と `Drawer` は `window` のキャプチャフェーズで `Escape` を監視しますが、Shadow DOM では `event.target` が shadow ホストにリターゲットされるため、内部の `Select`/`Combobox` や `Menu` 上の `data-mantine-stop-propagation` が `window` 側で見えなくなります。そのため shadow `Modal`/`Drawer` 内でドロップダウンを開いたまま `Escape` を押すと外側の `Modal`/`Drawer` も閉じてしまいます（内側のドロップダウンのみ閉じたい場合は `closeOnEscape={false}` を設定するか `onClose` で制御してください）。
+- Shadow DOM 内の `Modal` や `Drawer` では、`Menu` のドロップダウン内にフォーカスがあれば Escape でメニューだけが閉じます。`Select` や `Combobox` の入力欄にフォーカスが残ると、ダイアログも閉じる場合があります。必要に応じて `onClose` に条件を加えるか、`closeOnEscape={false}` を指定してください。
+- shadow root 内の要素を `Tour.Step` の対象にする場合は React ref を渡してください。文字列セレクターはホスト文書を検索します。Shadow Surface ではホストページへの干渉を避けるため、ツアーの自動スクロールとグローバルな矢印キー操作を既定で無効にしています。移動にはナビゲーションボタンを使い、独自のツアーには `Tour.Navigation` を追加してください。
+- `Mentions` と `DownloadTrigger` は一時的に `document.body` に要素を追加するため、拡張機能のページ内でのみ使用してください。`Menubar` は文書内で項目を検索するため、shadow root 内では矢印キーでメニューを開いてもフォーカスがボタンに残る場合があります。
+- `FloatingWindow` のドラッグ、`FloatingWindow.ResizeHandle`、`AppShell` のサイズ変更は拡張機能のページ内でのみ使用してください。これらの操作は `document.body` の `user-select` を変更し、`AppShell` は `cursor` も変更します。Shadow Surface ではホストページのテキスト選択設定を維持するため、ドラッグで通知を閉じる機能を無効にしています。
 
 ---
 

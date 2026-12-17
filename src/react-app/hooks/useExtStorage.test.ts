@@ -12,21 +12,25 @@ import { useExtStorage } from './useExtStorage';
 
 afterEach(cleanup);
 
-const note = storage.defineItem<string>('local:test:note', { fallback: 'fb' });
+// Reset the item identity as well as fakeBrowser so each test gets a fresh snapshot.
+const createNote = () => storage.defineItem<string>('local:test:note', { fallback: 'fb' });
 
 describe('useExtStorage', () => {
   it('returns the fallback synchronously, before the first async read resolves', () => {
+    const note = createNote();
     const { result } = renderHook(() => useExtStorage(note));
     expect(result.current[0]).toBe('fb');
   });
 
   it('seeds from the persisted value on mount', async () => {
+    const note = createNote();
     await note.setValue('persisted');
     const { result } = renderHook(() => useExtStorage(note));
     await waitFor(() => expect(result.current[0]).toBe('persisted'));
   });
 
   it('setValue persists and the value flows back via watch', async () => {
+    const note = createNote();
     const { result } = renderHook(() => useExtStorage(note));
     await act(async () => {
       result.current[1]('written');
@@ -37,6 +41,7 @@ describe('useExtStorage', () => {
   });
 
   it('shares one snapshot across consumers of the same item', async () => {
+    const note = createNote();
     const a = renderHook(() => useExtStorage(note));
     const b = renderHook(() => useExtStorage(note));
     await act(async () => {

@@ -1,6 +1,7 @@
 /* eslint-disable no-restricted-syntax -- Tests inspect the host document to prove surface isolation. */
 import { Profiler } from 'react';
-import { DEFAULT_THEME, Portal, useDirection, useMantineTheme, virtualColor } from '@mantine/core';
+import { ActionBar, DEFAULT_THEME, Portal, Tour, useDirection, useMantineTheme, virtualColor } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { followHostColorScheme } from '@/surface/addons/host-scheme';
@@ -59,6 +60,7 @@ afterEach(async () => {
   document.body.replaceChildren();
   document.body.style.backgroundColor = '';
   document.documentElement.removeAttribute('dir');
+  document.documentElement.removeAttribute('data-mantine-color-scheme');
   await new Promise((resolve) => setTimeout(resolve, 0));
 });
 
@@ -356,7 +358,7 @@ it('persists the displayed fallback when a new primary color is invalid', async 
   }
 });
 
-it('configures shadow isolation defaults on ModalRoot, DrawerRoot, Affix, and FloatingWindow', () => {
+it('configures shadow isolation defaults for dialogs and floating components', () => {
   const env = shadowEnv();
   let theme!: ReturnType<typeof useMantineTheme>;
   function Probe() {
@@ -378,8 +380,91 @@ it('configures shadow isolation defaults on ModalRoot, DrawerRoot, Affix, and Fl
   );
   expect(theme.components.ModalRoot?.defaultProps).toMatchObject({ zIndex: Z_INDEX.modal, lockScroll: false });
   expect(theme.components.DrawerRoot?.defaultProps).toMatchObject({ zIndex: Z_INDEX.modal, lockScroll: false });
+  expect(theme.components.Drawer?.defaultProps).toMatchObject({ zIndex: Z_INDEX.modal, lockScroll: false });
+  for (const key of ['Popover', 'Tooltip', 'Menu', 'HoverCard', 'Combobox']) {
+    expect(theme.components[key]?.defaultProps, key).toMatchObject({
+      zIndex: Z_INDEX.popover,
+      floatingStrategy: 'fixed',
+    });
+  }
+  expect(theme.components.TooltipFloating?.defaultProps).toMatchObject({ zIndex: Z_INDEX.popover });
   expect(theme.components.Affix?.defaultProps).toMatchObject({ zIndex: Z_INDEX.modal });
   expect(theme.components.FloatingWindow?.defaultProps).toMatchObject({ zIndex: Z_INDEX.popover });
+  expect(theme.components.Tour?.defaultProps).toMatchObject({ withScrollIntoView: false });
+});
+
+it('portals ActionBar and both Tour variants above the shadow panel without consuming host arrow keys', () => {
+  const env = shadowEnv();
+  const changeStep = vi.fn();
+  render(
+    <SurfaceProvider env={env}>
+      <MantineRegistry
+        colorScheme="light"
+        direction="ltr"
+        palette={resolvePrimaryColor('blue').theme}
+        onDirectionChange={() => {}}
+      >
+        <ActionBar opened transitionProps={{ duration: 0 }}>
+          Actions
+        </ActionBar>
+        <Tour active data-testid="tour" onStepChange={changeStep} transitionProps={{ duration: 0 }}>
+          <Tour.Step>First</Tour.Step>
+          <Tour.Step>Second</Tour.Step>
+        </Tour>
+        <Tour.Root active data-testid="compound" stepsCount={2} onStepChange={changeStep}>
+          <Tour.Navigation />
+        </Tour.Root>
+      </MantineRegistry>
+    </SurfaceProvider>,
+    { container: env.rootElement }
+  );
+  const affix = env.portalTarget.querySelector<HTMLElement>('.mantine-Affix-root');
+  expect(affix?.style.getPropertyValue('--affix-z-index')).toBe(String(Z_INDEX.modal));
+  for (const id of ['tour', 'compound']) {
+    const root = env.portalTarget.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    expect(root?.style.getPropertyValue('--tour-z-index')).toBe(String(Z_INDEX.modal));
+  }
+  expect(fireEvent.keyDown(document.body, { key: 'ArrowRight' })).toBe(true);
+  expect(changeStep).not.toHaveBeenCalled();
+});
+
+it('preserves host text selection when clicking and dragging a shadow notification', async () => {
+  const env = shadowEnv();
+  render(
+    <SurfaceProvider env={env}>
+      <MantineRegistry
+        colorScheme="light"
+        direction="ltr"
+        palette={resolvePrimaryColor('blue').theme}
+        onDirectionChange={() => {}}
+      />
+    </SurfaceProvider>,
+    { container: env.rootElement }
+  );
+  const previous = document.body.style.userSelect;
+  onTestFinished(() => {
+    notifications.clean();
+    document.body.style.userSelect = previous;
+  });
+  document.body.style.userSelect = 'text';
+  act(() => {
+    notifications.show({ message: 'Saved', autoClose: false });
+  });
+  const notification = await waitFor(() => {
+    const element = env.portalTarget.querySelector('.mantine-Notification-root');
+    expect(element).toBeTruthy();
+    return element!;
+  });
+  const pointer = { button: 0, pointerId: 1, clientX: 10, clientY: 10 };
+  fireEvent.pointerDown(notification, pointer);
+  fireEvent.pointerUp(document, pointer);
+  expect(document.body.style.userSelect).toBe('text');
+  fireEvent.pointerDown(notification, pointer);
+  fireEvent.pointerMove(document, { ...pointer, clientX: 60 });
+  const duringDrag = document.body.style.userSelect;
+  fireEvent.pointerUp(document, { ...pointer, clientX: 60 });
+  expect(duringDrag).toBe('text');
+  expect(document.body.style.userSelect).toBe('text');
 });
 
 it('resolves auto on the first commit and switches both roots before paint', async () => {

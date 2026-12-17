@@ -25,11 +25,12 @@
       <p>← host-page TW3 ring/shadow/rotate. If the extension's @property registrations leak, this box breaks.</p>
     </div>
 
-    <p>Paragraph one — satellite anchor target.</p>
-    <p>Paragraph two — satellite anchor target.</p>
-    <p id="removable">Paragraph three — click the button below to remove me and test satellite lifecycle custody.</p>
+    <!-- The demo mounts on the first three p/h1/h2 elements, including the heading and note. -->
+    <p id="removable">Paragraph one — removing this paragraph should also remove its satellite.</p>
+    <p>Paragraph two.</p>
+    <p>Paragraph three.</p>
     <button class="rounded bg-red-200 px-3 py-1" onclick="document.getElementById('removable')?.remove()">
-      remove paragraph three
+      remove paragraph one
     </button>
 
     <script>

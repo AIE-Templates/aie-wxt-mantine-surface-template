@@ -15,21 +15,23 @@
 
 import { useLayoutEffect, useMemo, type PropsWithChildren } from 'react';
 import {
-  Affix,
-  Combobox,
   createTheme,
   DirectionContext,
-  Drawer,
-  FloatingWindow,
-  HoverCard,
   MantineProvider,
-  Menu,
   mergeThemeOverrides,
   Modal,
-  Popover,
-  Tooltip,
+  type ActionBar,
+  type Affix,
+  type Combobox,
+  type Drawer,
+  type FloatingWindow,
+  type HoverCard,
   type MantineColorSchemeManager,
   type MantineThemeOverride,
+  type Menu,
+  type Popover,
+  type Tooltip,
+  type Tour,
 } from '@mantine/core';
 import { ModalsProvider } from '@mantine/modals';
 import { Notifications } from '@mantine/notifications';
@@ -79,10 +81,26 @@ export default function MantineRegistry({
               // `centered` comes from appTheme; mergeThemeOverrides deep-merges defaultProps.
               Modal: Modal.extend({ defaultProps: { zIndex: Z_INDEX.modal, lockScroll: false } }),
               ModalRoot: Modal.Root.extend({ defaultProps: { zIndex: Z_INDEX.modal, lockScroll: false } }),
-              Drawer: Drawer.extend({ defaultProps: { zIndex: Z_INDEX.modal, lockScroll: false } }),
-              DrawerRoot: Drawer.Root.extend({ defaultProps: { zIndex: Z_INDEX.modal, lockScroll: false } }),
-              Affix: Affix.extend({ defaultProps: { zIndex: Z_INDEX.modal } }),
-              FloatingWindow: FloatingWindow.extend({ defaultProps: { zIndex: Z_INDEX.popover } }),
+              // Type-only references keep unused floating components out of content scripts.
+              Drawer: { defaultProps: { zIndex: Z_INDEX.modal, lockScroll: false } } satisfies Parameters<
+                typeof Drawer.extend
+              >[0],
+              DrawerRoot: { defaultProps: { zIndex: Z_INDEX.modal, lockScroll: false } } satisfies Parameters<
+                typeof Drawer.Root.extend
+              >[0],
+              Affix: { defaultProps: { zIndex: Z_INDEX.modal } } satisfies Parameters<typeof Affix.extend>[0],
+              // ActionBar passes its own zIndex to Affix, overriding the Affix default.
+              ActionBar: { defaultProps: { zIndex: Z_INDEX.modal } } satisfies Parameters<typeof ActionBar.extend>[0],
+              // Tour's global arrow shortcuts and scrollIntoView would affect the host page.
+              Tour: {
+                defaultProps: { zIndex: Z_INDEX.modal, withKeyboardNavigation: false, withScrollIntoView: false },
+              } satisfies Parameters<typeof Tour.extend>[0],
+              TourRoot: {
+                defaultProps: { zIndex: Z_INDEX.modal, withKeyboardNavigation: false },
+              } satisfies Parameters<typeof Tour.Root.extend>[0],
+              FloatingWindow: { defaultProps: { zIndex: Z_INDEX.popover } } satisfies Parameters<
+                typeof FloatingWindow.extend
+              >[0],
               // Floating overlays portal to the surface root as SIBLINGS of
               // the main UI — Mantine's default z-index (300) would leave
               // them buried under the panel that opened them. The 'fixed'
@@ -90,30 +108,30 @@ export default function MantineRegistry({
               // shadow-internal offsetParent chain and host page scrolling.
               // This must cover the WHOLE @mantine/core floating family — any
               // uncovered member's dropdown gets buried under the panel.
-              Popover: Popover.extend({
+              Popover: {
                 defaultProps: { zIndex: Z_INDEX.popover, floatingStrategy: 'fixed' },
-              }),
-              Tooltip: Tooltip.extend({
+              } satisfies Parameters<typeof Popover.extend>[0],
+              Tooltip: {
                 defaultProps: { zIndex: Z_INDEX.popover, floatingStrategy: 'fixed' },
-              }),
+              } satisfies Parameters<typeof Tooltip.extend>[0],
               // Cursor-following tooltip variant: accepts zIndex but NOT
               // floatingStrategy (its position is hook-computed, not Floating-UI).
-              TooltipFloating: Tooltip.Floating.extend({
+              TooltipFloating: {
                 defaultProps: { zIndex: Z_INDEX.popover },
-              }),
-              Menu: Menu.extend({
+              } satisfies Parameters<typeof Tooltip.Floating.extend>[0],
+              Menu: {
                 defaultProps: { zIndex: Z_INDEX.popover, floatingStrategy: 'fixed' },
-              }),
-              HoverCard: HoverCard.extend({
+              } satisfies Parameters<typeof Menu.extend>[0],
+              HoverCard: {
                 defaultProps: { zIndex: Z_INDEX.popover, floatingStrategy: 'fixed' },
-              }),
+              } satisfies Parameters<typeof HoverCard.extend>[0],
               // Extending Combobox covers Select/MultiSelect/Autocomplete/
               // TagsInput too: they render an inner <Combobox> via useProps,
               // and don't pass explicit zIndex/floatingStrategy, so these
               // theme defaults flow through.
-              Combobox: Combobox.extend({
+              Combobox: {
                 defaultProps: { zIndex: Z_INDEX.popover, floatingStrategy: 'fixed' },
-              }),
+              } satisfies Parameters<typeof Combobox.extend>[0],
             }
           : {}),
       },
@@ -167,7 +185,13 @@ export default function MantineRegistry({
         cssVariablesSelector={isShadow ? `.${SURFACE_ROOT_CLASS}` : ':root'}
         getRootElement={() => env.rootElement}
       >
-        <Notifications autoClose={5000} position="top-right" zIndex={isShadow ? Z_INDEX.notification : undefined} />
+        {/* Mantine's drag handler clears body.style.userSelect even after a simple click. */}
+        <Notifications
+          autoClose={5000}
+          position="top-right"
+          allowDragDismiss={isShadow ? false : undefined}
+          zIndex={isShadow ? Z_INDEX.notification : undefined}
+        />
         <ModalsProvider>{children}</ModalsProvider>
       </MantineProvider>
     </DirectionContext.Provider>

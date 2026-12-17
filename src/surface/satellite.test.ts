@@ -40,6 +40,25 @@ describe('satellite lifecycle', () => {
     expect(document.querySelectorAll(SATELLITE_TAG)).toHaveLength(0);
   });
 
+  it('reaps satellites when the entire document element is replaced', async () => {
+    const original = document.documentElement;
+    const anchor = document.createElement('p');
+    document.body.append(anchor);
+    const satellite = createSatellite(anchor, null);
+    const replacement = document.createElement('html');
+    replacement.append(document.createElement('body'));
+    try {
+      original.remove();
+      document.append(replacement);
+      await sweep();
+      expect(satellite.hostElement.parentNode).toBeNull();
+    } finally {
+      replacement.remove();
+      document.append(original);
+      satellite.destroy();
+    }
+  });
+
   it('re-attaches the satellite when the anchor is moved (B3)', async () => {
     const anchor = document.createElement('p');
     const otherParent = document.createElement('section');

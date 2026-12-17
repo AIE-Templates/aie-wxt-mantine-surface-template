@@ -29,7 +29,12 @@
 @import '@mantine/core/styles.layer.css';
 @import '@mantine/notifications/styles.layer.css';
 
-@import 'tailwindcss';
+/* Keep test pages and fixtures out of every injected stylesheet. */
+@import 'tailwindcss' source(none);
+@source '../../';
+@source not '../../**/*.test.*';
+@source not '../../**/*.spec.*';
+@source not '../../**/__tests__/**';
 
 /* Drive Tailwind's `dark:` variant off Mantine's color-scheme attribute (instead
    of prefers-color-scheme / a `.dark` class) so `dark:` utilities and Mantine

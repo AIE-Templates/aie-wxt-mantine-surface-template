@@ -16,7 +16,7 @@
 
 본 템플릿은 완벽한 CSS 격리 환경을 보장합니다. 확장 프로그램의 스타일이 호스트 페이지에 영향을 미치지 않으며, 반대로 호스트 페이지의 전역 CSS가 확장 프로그램의 렌더링을 방해하지 않습니다.
 
-**기술 스택:** WXT 0.21, `@webext-core` (메시징 및 RPC 서비스), Mantine 9.3 (네이티브 CSS 변수 기반, Emotion 의존성 완전 제거), Tailwind 4 (엄격한 네임스페이스 격리), 그리고 CSS Modules.
+**기술 스택:** WXT 0.21, `@webext-core` (메시징 및 RPC 서비스), Mantine 9.9 (네이티브 CSS 변수 기반, Emotion 의존성 완전 제거), Tailwind 4 (엄격한 네임스페이스 격리), 그리고 CSS Modules.
 
 ## 이 템플릿을 선택해야 하는 이유
 
@@ -51,7 +51,8 @@ pnpm dev:firefox         # Firefox
 2. **Manifest 구성:** `wxt.config.ts` 파일의 `manifest` 함수 내에서 `name`과 `permissions`를 조정하십시오. 코드는 Manifest V3(MV3) 표준을 준수하여 작성해야 하며, WXT가 빌드 시 Firefox를 위한 MV2 다운그레이드를 자동 처리합니다.
 3. **확장 프로그램 ID 고정 (선택 사항):** `.env.example`을 `.env` 파일로 복사하고 `WXT_EXTENSION_KEY`를 설정하십시오. 이를 통해 환경 변수를 이용해 Manifest의 `key`를 안전하게 주입할 수 있습니다. 빌드 산출물에는 `WXT_` 또는 `VITE_` 접두사가 포함된 환경 변수만 포함됩니다. 보안을 위해 민감한 정보는 버전 관리 시스템에 커밋되지 않는 `.env`에 보관하십시오.
 4. **UI 인터페이스 추가:** `src/entrypoints/` 디렉터리 하위의 각 진입점(Entry Point)은 `src/react-app/apps/` 내의 특정 React 애플리케이션을 마운트하는 역할을 수행합니다. 새로운 화면을 추가하려면 기존 앱 디렉터리를 복제하고 해당 진입점을 구성하면 됩니다.
-5. **콘텐츠 스크립트 범위 좁히기:** 데모용 콘텐츠 스크립트는 모든 `http`/`https` 페이지에 매칭되며(`src/entrypoints/content/index.tsx`의 `matches`), 콘텐츠 스크립트는 코드 분할이 불가능하므로 각 페이지에 Mantine + React 전체 번들(CSS를 포함한 약 800 kB JS)이 주입됩니다. 데모로는 문제없지만 실제 제품에서는 `matches`를 실제 대상 사이트로 좁히거나, 넓은 매칭을 유지하되 사용자가 조작할 때 UI를 마운트하십시오. 마운트를 미루면 초기 렌더링 비용을 줄일 수 있지만 일치하는 모든 페이지에는 여전히 전체 스크립트가 주입됩니다. 광범위한 호스트 권한은 스토어 심사에서 추가 검토 대상이 되기도 합니다.
+   Tailwind는 테스트를 제외한 `src/`를 스캔합니다. `src/` 외부에 컴포넌트를 두는 경우 `src/react-app/styles/global.css`에 해당 파일 기준의 상대 경로를 `@source`로 추가하세요.
+5. **콘텐츠 스크립트 범위 좁히기:** 데모용 콘텐츠 스크립트는 모든 `http`/`https` 페이지에 매칭되며(`src/entrypoints/content/index.tsx`의 `matches`), 콘텐츠 스크립트는 코드 분할이 불가능하므로 각 페이지에 Mantine + React 전체 번들(CSS를 포함한 약 855 kB JS)이 주입됩니다. 데모로는 문제없지만 실제 제품에서는 `matches`를 실제 대상 사이트로 좁히거나, 넓은 매칭을 유지하되 사용자가 조작할 때 UI를 마운트하십시오. 마운트를 미루면 초기 렌더링 비용을 줄일 수 있지만 일치하는 모든 페이지에는 여전히 전체 스크립트가 주입됩니다. 광범위한 호스트 권한은 스토어 심사에서 추가 검토 대상이 되기도 합니다.
 
 ### 빌드 및 배포
 
@@ -255,7 +256,10 @@ Surface와 Satellite는 호스트 페이지의 단축키가 실행되지 않도�
 - 프레임워크가 제공하는 이벤트 격리 수준은 현재 버블링 단계(Bubble Phase)의 이벤트 전파 차단에 국한되어 동작합니다.
 - 포커스 브리지는 Tab만 중계합니다(다른 키는 완전히 격리된 상태로 유지됩니다). `document` 리스너는 이벤트의 복사본을 받으며(`isTrusted`는 `false`, `target`은 비공개 요소), 캡처 단계의 `document` 리스너와, 중계를 수행하는 첫 shadow root가 브리지되기 전에 등록된 keydown 리스너는 미러링되지 않습니다. 콘텐츠 스크립트 world의 모든 코드에서 `document.activeElement`는 shadow root 내부까지 해석된 값으로 보입니다.
 - Satellite의 플로팅 레이어(Popover, Tooltip, Menu, Select/Combobox 드롭다운)는 호스트 Surface에 렌더링되어 트리거와 다른 shadow root에 속하므로, 둘 사이의 ID 기반 ARIA 연결(`aria-controls`, `aria-labelledby`, `aria-describedby`, `aria-activedescendant`)이 해석되지 않습니다. 스크린 리더는 레이어의 이름과 설명을 읽지 못하고, Select는 활성 옵션을 안내하지 않습니다. 이러한 연결이 필요한 상호작용(특히 Select/Combobox)은 Satellite가 아닌 호스트 Surface에 배치하세요.
-- Mantine의 `Modal`과 `Drawer`는 `window` 캡처 단계에서 `Escape`를 수신하는데, Shadow DOM에서는 `event.target`이 shadow 호스트로 리타게팅되어 내부 `Select`/`Combobox`나 `Menu`의 `data-mantine-stop-propagation`이 `window`에서 보이지 않습니다. 따라서 shadow `Modal`/`Drawer` 안에서 드롭다운을 연 채 `Escape`를 누르면 바깥쪽 `Modal`/`Drawer`까지 함께 닫힙니다(내부 드롭다운만 닫으려면 `closeOnEscape={false}`를 설정하거나 `onClose`에서 가드하십시오).
+- Shadow DOM의 `Modal` 또는 `Drawer`에서 포커스가 `Menu` 드롭다운 안에 있으면 Escape로 메뉴만 닫힙니다. `Select` 또는 `Combobox` 입력란에 포커스가 남아 있으면 대화 상자도 닫힐 수 있습니다. 필요한 경우 `onClose`에 조건을 추가하거나 `closeOnEscape={false}`를 설정하세요.
+- shadow root 내부의 요소를 `Tour.Step` 대상으로 지정할 때는 React ref를 전달하세요. 문자열 선택자는 호스트 문서를 검색합니다. Shadow Surface는 호스트 페이지에 영향을 주지 않도록 투어 자동 스크롤과 전역 방향키 단축키를 기본적으로 비활성화합니다. 이동 버튼을 사용하고 맞춤 투어에는 `Tour.Navigation`을 추가하세요.
+- `Mentions`와 `DownloadTrigger`는 `document.body`에 임시 요소를 추가하므로 확장 프로그램 자체 페이지에서만 사용하세요. `Menubar`는 문서에서 메뉴 항목을 찾기 때문에 shadow root 안에서 방향키로 메뉴를 열어도 포커스가 버튼에 남을 수 있습니다.
+- `FloatingWindow` 드래그, `FloatingWindow.ResizeHandle`, `AppShell` 크기 조절 기능은 확장 프로그램 자체 페이지에서만 사용하세요. 이 동작은 `document.body`의 `user-select`를 변경하며 `AppShell`은 `cursor`도 변경합니다. Shadow Surface에서는 호스트 페이지의 텍스트 선택 설정을 유지하기 위해 드래그로 알림을 닫는 기능을 비활성화했습니다.
 
 ---
 
