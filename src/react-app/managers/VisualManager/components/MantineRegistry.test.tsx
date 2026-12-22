@@ -335,28 +335,32 @@ it('falls back safely when a stored primaryColor is invalid, missing, or inherit
   }
 });
 
-it('persists the displayed fallback when a new primary color is invalid', async () => {
+it('keeps the current primary color when a new one is invalid', async () => {
   const env = shadowEnv();
   await visualPrimaryColorStorage.setValue('red');
+  const write = vi.spyOn(visualPrimaryColorStorage, 'setValue');
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  onTestFinished(() => void vi.restoreAllMocks());
+  let visual!: ReturnType<typeof useVisual>;
   function Probe() {
-    const visual = useVisual();
-    return <button onClick={() => visual.setPrimaryColor('removedPalette')}>{visual.primaryColor}</button>;
+    visual = useVisual();
+    return <output>{visual.primaryColor}</output>;
   }
-  try {
-    const view = render(
-      <SurfaceProvider env={env}>
-        <VisualManagerRegistry persistentState={{ colorScheme: 'light', direction: 'ltr', primaryColor: 'red' }}>
-          <Probe />
-        </VisualManagerRegistry>
-      </SurfaceProvider>
-    );
-    fireEvent.click(view.getByRole('button', { name: 'red' }));
-    expect(view.getByRole('button').textContent).toBe(DEFAULT_PRIMARY_COLOR);
-    await waitFor(async () => expect(await visualPrimaryColorStorage.getValue()).toBe(DEFAULT_PRIMARY_COLOR));
-  } finally {
-    warn.mockRestore();
-  }
+  const view = render(
+    <SurfaceProvider env={env}>
+      <VisualManagerRegistry persistentState={{ colorScheme: 'light', direction: 'ltr', primaryColor: 'red' }}>
+        <Probe />
+      </VisualManagerRegistry>
+    </SurfaceProvider>
+  );
+  for (const invalid of ['removedPalette', '#', '#1']) act(() => visual.setPrimaryColor(invalid));
+  expect(view.getByRole('status').textContent).toBe('red');
+  expect(write).not.toHaveBeenCalled();
+  expect(warn).toHaveBeenCalledTimes(3);
+
+  act(() => visual.setPrimaryColor('#12b886'));
+  expect(view.getByRole('status').textContent).toBe('#12b886');
+  await waitFor(async () => expect(await visualPrimaryColorStorage.getValue()).toBe('#12b886'));
 });
 
 it('configures shadow isolation defaults for dialogs and floating components', () => {

@@ -22,5 +22,6 @@ export interface VisualContextValues {
   toggleColorScheme: () => void;
   setDirection: (direction: VisualDirection) => void;
   toggleDirection: () => void;
+  /** Ignores values that are neither a known palette nor a valid HEX color. */
   setPrimaryColor: (primaryColor: VisualPrimaryColor) => void;
 }
