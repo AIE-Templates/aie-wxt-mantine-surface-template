@@ -104,6 +104,7 @@ it('a watch update wins over an earlier pending read', async () => {
   const hook = renderHook(() => useExtStorage(item));
   await act(async () => {
     for (const cb of watchers) cb('new');
+    reads[1]!('new');
   });
   await act(async () => reads[0]!('stale'));
   expect(hook.result.current[0]).toBe('new');
@@ -111,7 +112,7 @@ it('a watch update wins over an earlier pending read', async () => {
 });
 
 it('handles failed initial reads and remains subscribed for recovery', async () => {
-  const { item, watchers } = controlledItem();
+  const { item, reads, watchers } = controlledItem();
   item.getValue.mockRejectedValueOnce(new Error('storage unavailable'));
   const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const hook = renderHook(() => useExtStorage(item));
@@ -120,6 +121,7 @@ it('handles failed initial reads and remains subscribed for recovery', async () 
   expect(warning).toHaveBeenCalledTimes(1);
   await act(async () => {
     for (const cb of watchers) cb('recovered');
+    reads[0]!('recovered');
   });
   expect(hook.result.current[0]).toBe('recovered');
   hook.unmount();
@@ -169,10 +171,37 @@ it('reconciles to a newer value another surface wrote during a local write', asy
   await act(async () => finishWrite());
   await act(async () => reads[1]!('remote'));
   expect(hook.result.current[0]).toBe('remote');
-  // After settling, watch events apply directly again.
+  // After settling, watch events are followed again.
   await act(async () => {
     for (const cb of watchers) cb('later');
+    reads[2]!('later');
   });
   expect(hook.result.current[0]).toBe('later');
   hook.unmount();
+});
+
+it('is not rolled back by the echo of an earlier write that arrives after the last one settled', async () => {
+  const { item, reads, watchers } = controlledItem();
+  const hook = renderHook(() => useExtStorage(item));
+  await act(async () => reads[0]!('a'));
+  await act(async () => hook.result.current[1]('ab'));
+  await act(async () => hook.result.current[1]('abc'));
+  act(() => {
+    for (const cb of watchers) cb('ab');
+  });
+  expect(hook.result.current[0]).toBe('abc');
+  await act(async () => reads.at(-1)!('abc'));
+  expect(hook.result.current[0]).toBe('abc');
+  hook.unmount();
+});
+
+it('starts from an initial value without letting a later consumer reset the live one', async () => {
+  const { item, reads } = controlledItem();
+  const a = renderHook(() => useExtStorage(item, 'hydrated'));
+  expect(a.result.current[0]).toBe('hydrated');
+  await act(async () => reads[0]!('live'));
+  const b = renderHook(() => useExtStorage(item, 'stale'));
+  expect(b.result.current[0]).toBe('live');
+  a.unmount();
+  b.unmount();
 });

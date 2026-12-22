@@ -6,6 +6,6 @@
 // source itself (src/constants re-exports this). Keeping it here lets all of
 // them read the exact same literal, so changing the prefix is a one-line edit.
 //
-// The ONE place that still mirrors this by hand is global.css (CSS can't import).
-// A test in src/constants/index.test.ts fails loudly if that mirror ever drifts.
+// Stylesheets write `__PREFIX__`, which postcss.config.cjs replaces with this value.
+// Restart the dev server after changing it.
 exports.PROJECT_PREFIX = 'aie';

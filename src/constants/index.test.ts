@@ -1,19 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { findPrefixMismatches, zIndexVariables } from '../../vite-plugins/check-prefix-sync';
-import { PROJECT_PREFIX, Z_INDEX } from './index';
+import { Z_INDEX } from './index';
 
 /**
  * Z_INDEX requires two specific constraints that type checkers won't catch:
  *  1. lightningcss (used by Tailwind v4) serializes custom-property
  *     values to 32-bit floats (6 significant digits). Values needing >6
  *     significant digits will collapse, causing z-index layers to merge.
- *  2. The values are manually mirrored into global.css as `--<prefix>-z-*`. Any
+ *  2. The values are manually mirrored into global.css as `--__PREFIX__-z-*`. Any
  *     drift between the two files will cause silent visual bugs.
- * These tests ensure both constraints are maintained. The CSS-var names are
- * derived from PROJECT_PREFIX so this suite follows the prefix automatically —
- * fork the template, change the prefix, and these tests still guard global.css.
+ * These tests ensure both constraints are maintained.
  */
 
 const LAYER_ORDER: (keyof typeof Z_INDEX)[] = ['floatUi', 'mainUi', 'modal', 'popover', 'notification', 'max'];
@@ -34,24 +31,17 @@ describe('Z_INDEX', () => {
     }
   });
 
-  it(`mirrors the --${PROJECT_PREFIX}-z-* values declared in global.css`, () => {
+  it('is mirrored exactly by the z-index variables in global.css', () => {
     // cwd is the project root under vitest — env-agnostic (happy-dom rewrites import.meta.url).
     const css = readFileSync(join(process.cwd(), 'src/react-app/styles/global.css'), 'utf8');
-    for (const { name: cssVar, value } of zIndexVariables(PROJECT_PREFIX)) {
-      const match = css.match(new RegExp(`${cssVar}:\\s*(\\d+)`));
-      expect(
-        match,
-        `${cssVar} missing from global.css — did the prefix change without updating global.css?`
-      ).not.toBeNull();
-      expect(Number(match![1]), `${cssVar} drifted from Z_INDEX`).toBe(value);
-    }
-  });
-
-  it(`global.css matches PROJECT_PREFIX ('${PROJECT_PREFIX}') across surface root, z-index, and scrollbar vars`, () => {
-    // global.css is the one place that mirrors PROJECT_PREFIX by hand (CSS can't
-    // import prefix.cjs). Reusing findPrefixMismatches ensures the test suite and
-    // Vite build check apply the exact same CSS AST rules.
-    const css = readFileSync(join(process.cwd(), 'src/react-app/styles/global.css'), 'utf8');
-    expect(findPrefixMismatches(css, PROJECT_PREFIX)).toEqual([]);
+    const declared = [...css.matchAll(/--__PREFIX__-z-([\w-]+):\s*(\d+);/g)].map(([, name, value]) => [
+      name,
+      Number(value),
+    ]);
+    const expected = Object.entries(Z_INDEX).map(([key, value]) => [
+      key.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase()),
+      value,
+    ]);
+    expect(Object.fromEntries(declared)).toEqual(Object.fromEntries(expected));
   });
 });

@@ -27,7 +27,7 @@
 
 按所有 surface 实际渲染的组件补全列表，包括 Select、弹窗、通知内部使用的组件，并保留通知包的样式。分别构建两个浏览器版本，运行 CSS 与 surface 审计，对比改动前后 `surface-css/content.css` 的字节数，再到 shadow surface 中操作这些组件。[Mantine 样式文件与依赖顺序](https://mantine.dev/styles/css-files-list/)
 
-PostCSS 自动处理普通的 `:root, :host` 组合。第三方样式如果只在 `:root` 上声明变量，可以给依赖打补丁，在同一规则的选择器列表中加入 `.aie-surface-root`（使用项目自己的前缀），保留原来的层和主题限定条件。默认的虚拟模块在构建时改写根选择器。扩展保留了 `parsel-js`，供直接向 `createShadowSurfaceUi` 传入原始 CSS 的调用方使用。
+PostCSS 自动处理普通的 `:root, :host` 组合。第三方样式如果只在 `:root` 上声明变量，可以给依赖打补丁，在同一规则的选择器列表中加入 `.aie-surface-root`（使用项目自己的前缀），保留原来的层和主题限定条件。`virtual:surface-css` 在构建时改写根选择器，`createShadowSurfaceUi` 会原样使用收到的 CSS。
 
 ## 动态明暗主题接口
 

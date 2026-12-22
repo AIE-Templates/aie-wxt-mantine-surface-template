@@ -47,7 +47,7 @@ To evaluate in-page injected UIs, serve the local test host pages with `python3 
 
 ### Customization
 
-1. **Configure the Namespace:** `PROJECT_PREFIX` has a single source of truth in **`prefix.cjs`** (repo root). Change that one line and `src/constants`, `postcss.config.cjs`, and `scripts/audit-css-vars.mjs` all follow it automatically. The only place you must mirror it by hand is `global.css` (CSS can't import the constant) — update the `.aie-surface-root` selectors, `--aie-z-*`, and `--aie-sb-*` variables there to match. Forgetting that mirror is caught loudly: `pnpm test` fails and `pnpm dev` / `pnpm build` warn or hard-fail via the `check-prefix-sync` Vite plugin. This prefix namespaces your CSS variables and the core surface-root class to prevent conflicts with the host page.
+1. **Configure the Namespace:** `PROJECT_PREFIX` lives in **`prefix.cjs`** (repo root). Change that one line and restart the dev server: TypeScript code, stylesheets and the CSS audit all follow it. In your own CSS and CSS Modules, write `__PREFIX__` wherever you need the prefix (e.g. `var(--__PREFIX__-z-modal)`); PostCSS replaces it. The prefix namespaces your CSS variables and the core surface-root class to prevent conflicts with the host page.
 2. **Define the Manifest:** Adjust the `name` and `permissions` within the `manifest` function in `wxt.config.ts`. Target Manifest V3 (MV3); WXT automatically manages the down-conversion for Firefox.
 3. **Pin the Extension ID (Optional):** Copy `.env.example` to `.env` and set the `WXT_EXTENSION_KEY`. This securely injects your manifest `key` via environment variables. Only variables prefixed with `WXT_` or `VITE_` are included in the build output. Always maintain secrets in `.env`, not in committed configuration files.
 4. **Add UI Surfaces:** Every entry point under `src/entrypoints/` mounts a React application from `src/react-app/apps/`. To introduce a new surface, duplicate an existing app directory and configure the corresponding entry point.
@@ -218,7 +218,7 @@ The surface keeps working on hosts with a strict Content-Security-Policy (e.g. `
 5. **Maintain a Simple Content Track:** Do not apply Tailwind classes or React nodes for raw host-page mutations. Rely on vanilla DOM manipulation and explicitly prefixed CSS classes.
 6. **Isolate Authentication:** Keep sensitive UI workflows strictly out of the main world.
 7. **Constrain Floating Components:** Configure Popovers, Tooltips, and Menus to use `zIndex: Z_INDEX.popover` and `floatingStrategy: 'fixed'`.
-8. **Enforce the Namespace:** Change `PROJECT_PREFIX` only in `prefix.cjs` (the single source of truth); `src/constants`, `postcss.config.cjs`, and the CSS audit derive from it. Only `global.css` is a manual mirror — and `pnpm test` / `pnpm build` guard it against drift.
+8. **Enforce the Namespace:** Change `PROJECT_PREFIX` only in `prefix.cjs`. Everything else derives from it; stylesheets write `__PREFIX__` instead of the literal prefix.
 
 ---
 
