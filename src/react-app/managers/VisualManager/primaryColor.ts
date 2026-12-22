@@ -13,7 +13,8 @@ export interface PrimaryPalette {
   theme: Pick<MantineThemeOverride, 'primaryColor' | 'colors' | 'primaryShade'>;
 }
 
-function paletteFor(value: unknown): PrimaryPalette | undefined {
+/** The palette for a named color or HEX value; undefined when it has none. */
+export function paletteFor(value: unknown): PrimaryPalette | undefined {
   if (typeof value !== 'string') return;
   if (Object.hasOwn(DEFAULT_THEME.colors, value) || Object.hasOwn(appTheme.colors ?? {}, value)) {
     return { preference: value, theme: { primaryColor: value } };
@@ -36,7 +37,7 @@ function paletteFor(value: unknown): PrimaryPalette | undefined {
   }
 }
 
-/** Resolve hydrated or newly selected colors for both the public hook and Mantine. */
+/** Resolve the stored preference for both the public hook and Mantine. */
 export function resolvePrimaryColor(value: unknown, fallback: string = DEFAULT_PRIMARY_COLOR): PrimaryPalette {
   const palette = paletteFor(value);
   if (palette) return palette;

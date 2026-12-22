@@ -14,7 +14,7 @@ import MantineRegistry from './components/MantineRegistry';
 import VisualContextProvider from './context';
 import type { VisualPrimaryColor } from './defs';
 import type { VisualPersistentState } from './persistent-util';
-import { resolvePrimaryColor } from './primaryColor';
+import { paletteFor, resolvePrimaryColor } from './primaryColor';
 import { visualColorSchemeStorage, visualDirectionStorage, visualPrimaryColorStorage } from './storages';
 
 export interface VisualManagerRegistryProps extends PropsWithChildren {
@@ -42,7 +42,11 @@ const VisualManagerRegistry = ({ persistentState, children }: VisualManagerRegis
   );
 
   const setPrimaryColor = useCallback(
-    (next: VisualPrimaryColor) => savePrimaryColor(resolvePrimaryColor(next).preference),
+    (next: VisualPrimaryColor) => {
+      // E.g. a HEX value that is still being typed: keep the current choice.
+      if (paletteFor(next)) savePrimaryColor(next);
+      else console.warn('[VisualManager] ignoring invalid primaryColor', next);
+    },
     [savePrimaryColor]
   );
 
