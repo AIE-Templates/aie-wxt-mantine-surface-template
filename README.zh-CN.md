@@ -146,6 +146,8 @@ Satellites 内置 `isolateEvents` 机制，确保用户在扩展 UI 内的键盘
 
 - **自动卸载：** 当宿主元素或锚点从 DOM 树中被移除时，组件将瞬间卸载。
 - **无缝重定位：** 若锚点在页面文档流中发生位置偏移，组件将自动跟随并重新对齐。多个 Satellite 可以共用同一锚点与插入位置。
+- **位置争用：** 若其他代码持续抢占同一位置，每个 Satellite 每秒最多重新附着 10 次，页面保持可响应。
+- **渲染错误：** 某个 Satellite 的内容抛出错误时，只移除该内容，其余 UI 继续运行。
 
 组件样式通过 Constructable Stylesheets 在各 Shadow Root 间共享：静态 CSS 只解析一次，宿主 surface 和所有 satellite 采用同一个样式表；主题变化时只重新解析 Mantine 那段很小的主题变量样式。若目标浏览器暂不支持，系统将降级为 `<style>` 标签克隆模式。开发和生产构建都会把 CSS 内嵌进 content script，两种模式下都不会去请求样式表。
 
@@ -186,6 +188,7 @@ Satellites 内置 `isolateEvents` 机制，确保用户在扩展 UI 内的键盘
 | `lightningcss` 精度缺陷 | 超大数值的 `z-index` 在编译阶段被异常折叠压缩                   | 确保 `Z_INDEX` 常量的有效数字严格控制在 6 位以内                                 |
 | 外部文档样式高优覆盖    | 宿主页面的高权重 CSS 强行覆盖了扩展样式                         | 将 UI 框架的 CSS 变量严格约束在 `.aie-surface-root` 作用域内                     |
 | 按键隔离下的焦点管理    | Modal / Drawer 的焦点陷阱不响应 Tab，关闭后焦点无法回到触发元素 | 所有 Surface 与 Satellite 均已接入 `bridgeFocus`（`surface/focus-bridge.ts`）    |
+| `modals.*` 事件         | 使用 Mantine modals 的宿主页面与扩展会互相打开或关闭弹窗        | 构建时为每个上下文随机化事件名（`vite-plugins/isolate-modal-events.ts`）         |
 
 ### CSS 变量安全策略
 

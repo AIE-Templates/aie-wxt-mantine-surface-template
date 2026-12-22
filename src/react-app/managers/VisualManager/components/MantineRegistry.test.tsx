@@ -1,6 +1,7 @@
 /* eslint-disable no-restricted-syntax -- Tests inspect the host document to prove surface isolation. */
 import { Profiler } from 'react';
 import { ActionBar, DEFAULT_THEME, Portal, Tour, useDirection, useMantineTheme, virtualColor } from '@mantine/core';
+import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
@@ -391,6 +392,73 @@ it('configures shadow isolation defaults for dialogs and floating components', (
   expect(theme.components.Affix?.defaultProps).toMatchObject({ zIndex: Z_INDEX.modal });
   expect(theme.components.FloatingWindow?.defaultProps).toMatchObject({ zIndex: Z_INDEX.popover });
   expect(theme.components.Tour?.defaultProps).toMatchObject({ withScrollIntoView: false });
+});
+
+it('layers modals opened through the modals API above the shadow panel', async () => {
+  const env = shadowEnv();
+  render(
+    <SurfaceProvider env={env}>
+      <MantineRegistry
+        colorScheme="light"
+        direction="ltr"
+        palette={resolvePrimaryColor('blue').theme}
+        onDirectionChange={() => {}}
+      >
+        {null}
+      </MantineRegistry>
+    </SurfaceProvider>,
+    { container: env.rootElement }
+  );
+  act(() => void modals.open({ title: 'Example', children: 'content' }));
+  const root = await waitFor(() => {
+    const element = env.rootElement.querySelector<HTMLElement>('.mantine-Modal-root');
+    expect(element).not.toBeNull();
+    return element!;
+  });
+  expect(root.style.getPropertyValue('--mb-z-index')).toBe(String(Z_INDEX.modal));
+  act(() => modals.closeAll());
+});
+
+it('contains a satellite render error and recovers when its content is updated', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  onTestFinished(() => void vi.restoreAllMocks());
+  const env = shadowEnv();
+  const anchor = document.createElement('p');
+  document.body.append(anchor);
+  const Broken = (): never => {
+    throw new Error('broken satellite');
+  };
+  const view = render(
+    <SurfaceProvider env={env}>
+      <MantineRegistry
+        colorScheme="light"
+        direction="ltr"
+        palette={resolvePrimaryColor('blue').theme}
+        onDirectionChange={() => {}}
+      >
+        <SatelliteOutlet />
+        <span>panel</span>
+      </MantineRegistry>
+    </SurfaceProvider>,
+    { container: env.rootElement }
+  );
+  let broken!: ReturnType<typeof createSatellite>;
+  let healthy!: ReturnType<typeof createSatellite>;
+  act(() => {
+    healthy = createSatellite(anchor, 'healthy');
+    broken = createSatellite(anchor, <Broken />);
+  });
+  const text = (satellite: typeof broken) =>
+    satellite.hostElement.shadowRoot!.querySelector(`.${SURFACE_ROOT_CLASS}`)!.textContent;
+  expect(view.getByText('panel')).toBeTruthy();
+  expect(text(healthy)).toBe('healthy');
+  expect(text(broken)).toBe('');
+  act(() => broken.update('recovered'));
+  expect(text(broken)).toBe('recovered');
+  act(() => {
+    healthy.destroy();
+    broken.destroy();
+  });
 });
 
 it('portals ActionBar and both Tour variants above the shadow panel without consuming host arrow keys', () => {

@@ -146,6 +146,8 @@ Satellites incorporate `isolateEvents` by default, ensuring that user keyboard i
 
 - **Unmounting:** Occurs instantaneously if the host element or anchor is removed from the DOM.
 - **Relocation:** Adapts seamlessly if the anchor element shifts position on the page. Several satellites may share one anchor and position.
+- **Contention:** If other code keeps claiming the same spot, re-attachment is limited to 10 times per second per satellite, so the page stays responsive.
+- **Render errors:** An error thrown by one satellite's content removes only that content; the rest of the UI keeps running.
 
 Styles are distributed via constructable stylesheets: the static CSS is parsed once into a single sheet that the host surface and every satellite adopt; only the small Mantine theme-variables style is re-parsed when the theme changes. If the browser does not support them, the system falls back to cloning `<style>` tags. Development and production builds both embed the CSS in the content script, so no stylesheet is fetched in either mode.
 
@@ -176,16 +178,17 @@ The template provides two strictly-typed channels for cross-context communicatio
 
 While the Shadow DOM provides robust encapsulation, CSS inheritance can still introduce edge cases. The following strategies address common issues:
 
-| Issue                      | Symptom                                                                   | Resolution                                                                        |
-| -------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Inherited properties       | Host page typography affects extension UI                                 | Apply strict typography resets on `.aie-surface-root`                             |
-| `rem` sizing leaks         | Host's `font-size` scales the UI disproportionately                       | Set `theme.scale = 16 / real-rem` to counteract the host's base                   |
-| `@property` collisions     | Tailwind CSS variables conflict with the host                             | Rename variables from `--tw-` to `--aie-tw-` (configured in `postcss.config.cjs`) |
-| Tailwind `rem` bugs        | Tailwind spacing breaks due to host `rem` scaling                         | Apply `calc(x * var(--mantine-scale, 1))` on `.aie-surface-root`                  |
-| Modal `lockScroll`         | Modals freeze the underlying host page                                    | Set `lockScroll: false` on all Modals and Drawers                                 |
-| `lightningcss` bugs        | High `z-index` values are unexpectedly collapsed                          | Restrict `Z_INDEX` constants to 6 significant digits or fewer                     |
-| External CSS overrides     | Host CSS bypasses extension encapsulation                                 | Enforce framework variables strictly within `.aie-surface-root`                   |
-| Focus behind key isolation | Modal/Drawer focus traps ignore Tab; focus does not return to the trigger | `bridgeFocus` (`surface/focus-bridge.ts`), wired into every surface and satellite |
+| Issue                      | Symptom                                                                               | Resolution                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Inherited properties       | Host page typography affects extension UI                                             | Apply strict typography resets on `.aie-surface-root`                                       |
+| `rem` sizing leaks         | Host's `font-size` scales the UI disproportionately                                   | Set `theme.scale = 16 / real-rem` to counteract the host's base                             |
+| `@property` collisions     | Tailwind CSS variables conflict with the host                                         | Rename variables from `--tw-` to `--aie-tw-` (configured in `postcss.config.cjs`)           |
+| Tailwind `rem` bugs        | Tailwind spacing breaks due to host `rem` scaling                                     | Apply `calc(x * var(--mantine-scale, 1))` on `.aie-surface-root`                            |
+| Modal `lockScroll`         | Modals freeze the underlying host page                                                | Set `lockScroll: false` on all Modals and Drawers                                           |
+| `lightningcss` bugs        | High `z-index` values are unexpectedly collapsed                                      | Restrict `Z_INDEX` constants to 6 significant digits or fewer                               |
+| External CSS overrides     | Host CSS bypasses extension encapsulation                                             | Enforce framework variables strictly within `.aie-surface-root`                             |
+| Focus behind key isolation | Modal/Drawer focus traps ignore Tab; focus does not return to the trigger             | `bridgeFocus` (`surface/focus-bridge.ts`), wired into every surface and satellite           |
+| `modals.*` events          | Host pages using Mantine modals open or close the extension's dialogs, and vice versa | Randomize the event name per context at build time (`vite-plugins/isolate-modal-events.ts`) |
 
 ### CSS Variables Strategy
 
