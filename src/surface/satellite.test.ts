@@ -140,6 +140,29 @@ describe('satellite lifecycle', () => {
     }
   );
 
+  it('does not hang when other code insists on the same spot, and catches up once it stops', async () => {
+    const anchor = document.createElement('p');
+    const rival = document.createElement('i');
+    document.body.append(anchor);
+    const { hostElement } = createSatellite(anchor, null);
+    let rivalMoves = 0;
+    const observer = new MutationObserver(() => {
+      if (anchor.nextElementSibling === rival) return;
+      // Safety net: without a limit in the registry this would never yield.
+      if (++rivalMoves > 200) return observer.disconnect();
+      anchor.after(rival);
+    });
+    observer.observe(document.body, { childList: true });
+    anchor.after(rival);
+    for (let round = 0; round < 5; round++) await sweep();
+    expect(rivalMoves).toBeGreaterThan(0);
+    expect(rivalMoves).toBeLessThan(20);
+    expect(hostElement.isConnected).toBe(true);
+
+    observer.disconnect();
+    await vi.waitFor(() => expect(anchor.nextElementSibling).toBe(hostElement), { timeout: 2000 });
+  });
+
   it('continues reaping dead satellites even when re-attaching another satellite throws', async () => {
     const badAnchor = document.createElement('p');
     const deadAnchor = document.createElement('p');

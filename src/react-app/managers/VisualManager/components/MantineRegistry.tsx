@@ -192,7 +192,8 @@ export default function MantineRegistry({
           allowDragDismiss={isShadow ? false : undefined}
           zIndex={isShadow ? Z_INDEX.notification : undefined}
         />
-        <ModalsProvider>{children}</ModalsProvider>
+        {/* ModalsProvider passes its own zIndex to Modal, overriding the theme default. */}
+        <ModalsProvider modalProps={isShadow ? { zIndex: Z_INDEX.modal } : undefined}>{children}</ModalsProvider>
       </MantineProvider>
     </DirectionContext.Provider>
   );

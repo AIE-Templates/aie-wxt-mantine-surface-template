@@ -30,6 +30,7 @@ To ensure the extension functions correctly and avoids conflicts with host pages
 - `src/surface/`: Contains the core setup for document, shadow DOM, satellites, and context.
 - `src/surface/focus-bridge.ts`: `bridgeFocus(shadowRoot, { relayTab })` keeps Mantine's `useFocusTrap`/`useFocusReturn` working behind keyboard isolation (Tab relay + deep `document.activeElement`, content-script world only). Its module header lists the limits.
 - `src/react-app/managers/VisualManager/`: The main integration point for Mantine (`MantineRegistry`). When building new managers, mirror this file structure. Ensure floating components retain their configured `zIndex` and `floatingStrategy` to prevent them from rendering underneath other page elements.
+- `vite-plugins/isolate-modal-events.ts`: Randomizes the `window` event name behind `modals.*` per JS context, so a host page using `@mantine/modals` and the surface cannot reach each other's dialogs.
 - `postcss.config.cjs`: Handles the `--tw-` to `--aie-tw-` prefixing and re-anchors `:root,:host` rules onto `.aie-surface-root`.
 - `scripts/audit-css-vars.mjs`: Script to verify that CSS variables are correctly scoped.
 

@@ -30,7 +30,7 @@
  *   call destroy() when you know the component's lifetime has ended.
  */
 
-import { useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { Component, useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { useDirection, useMantineContext, useMantineTheme } from '@mantine/core';
 import { createPortal } from 'react-dom';
 import { SATELLITE_TAG, SURFACE_ROOT_CLASS } from '@/constants';
@@ -99,6 +99,10 @@ function adjacentElement(anchor: Element, position: InsertPosition): Element | n
 
 let nextSatelliteId = 0;
 
+/** Re-attachments allowed per satellite and window; see `ensureObserver`. */
+const MAX_REPAIRS = 10;
+const REPAIR_WINDOW_MS = 1000;
+
 interface SatelliteAppearance {
   colorScheme: 'light' | 'dark';
   dir: 'ltr' | 'rtl';
@@ -122,6 +126,8 @@ class SatelliteRegistry {
   private styleSource: ShadowRoot | null = null;
   private observer: MutationObserver | null = null;
   private checkScheduled = false;
+  private repairs = new Map<string, number>();
+  private repairTimer: ReturnType<typeof setTimeout> | undefined;
   private appearance: SatelliteAppearance | null = null;
 
   setAppearance(appearance: SatelliteAppearance) {
@@ -261,6 +267,9 @@ class SatelliteRegistry {
   private stopTracking() {
     this.observer?.disconnect();
     this.observer = null;
+    clearTimeout(this.repairTimer);
+    this.repairTimer = undefined;
+    this.repairs.clear();
     this.sheets = [];
     this.adoptedSheets = [];
     this.parsed.clear();
@@ -365,8 +374,11 @@ class SatelliteRegistry {
    *   host element does not tear down its shadow root or React portal.
    *
    * Re-attaching mutates the DOM, which re-triggers the observer; the next
-   * sweep finds adjacency restored and is a no-op, so it settles in one extra
-   * batch (no loop) unless the host actively fights it every frame.
+   * sweep finds adjacency restored and is a no-op. Other code may insist on the
+   * same spot, though (e.g. another extension built like this one). Observer
+   * callbacks are microtasks, so answering each other without a limit would
+   * hang the page: every satellite gets MAX_REPAIRS per REPAIR_WINDOW_MS, and a
+   * sweep at the end of the window catches up on what was skipped.
    */
   private ensureObserver() {
     if (this.observer) return;
@@ -375,49 +387,67 @@ class SatelliteRegistry {
       this.checkScheduled = true;
       queueMicrotask(() => {
         this.checkScheduled = false;
-        // Snapshot first: destroy() mutates `records` (and may disconnect the
-        // observer + commit) — collecting the dead ids up front keeps this loop
-        // independent of iteration-during-mutation and commit side effects.
-        const dead: string[] = [];
-        // insertAdjacentElement puts the newest satellite closest to its anchor
-        // at all four positions. Walk outward in that same order on every repair.
-        const nearest = new Map<Element, Map<InsertPosition, Element>>();
-        for (const record of [...this.records.values()].reverse()) {
-          const { anchor, position, hostElement, id } = record;
-          if (!hostElement.isConnected || !anchor.isConnected) {
-            dead.push(id);
-            continue;
-          }
-          let byPosition = nearest.get(anchor);
-          if (!byPosition) {
-            byPosition = new Map();
-            nearest.set(anchor, byPosition);
-          }
-          const previous = byPosition.get(position);
-          const target = previous ?? anchor;
-          const side = previous
-            ? position === 'afterbegin' || position === 'afterend'
-              ? 'afterend'
-              : 'beforebegin'
-            : position;
-          if (adjacentElement(target, side) !== hostElement) {
-            try {
-              if (!target.insertAdjacentElement(side, hostElement)) {
-                dead.push(id);
-                continue;
-              }
-            } catch {
-              dead.push(id);
-              continue;
-            }
-          }
-          byPosition.set(position, hostElement);
-        }
-        for (const id of dead) this.destroy(id);
+        this.sweep();
       });
     });
     // Replacing <html> mutates its parent, outside the old element’s subtree.
     this.observer.observe(document, { childList: true, subtree: true });
+  }
+
+  /** Counts a repair against the satellite's budget; false when it is used up. */
+  private spendRepair(id: string): boolean {
+    const count = this.repairs.get(id) ?? 0;
+    if (count >= MAX_REPAIRS) return false;
+    this.repairs.set(id, count + 1);
+    this.repairTimer ??= setTimeout(() => {
+      this.repairTimer = undefined;
+      this.repairs.clear();
+      this.sweep();
+    }, REPAIR_WINDOW_MS);
+    return true;
+  }
+
+  private sweep() {
+    // Snapshot first: destroy() mutates `records` (and may disconnect the
+    // observer + commit) — collecting the dead ids up front keeps this loop
+    // independent of iteration-during-mutation and commit side effects.
+    const dead: string[] = [];
+    // insertAdjacentElement puts the newest satellite closest to its anchor
+    // at all four positions. Walk outward in that same order on every repair.
+    const nearest = new Map<Element, Map<InsertPosition, Element>>();
+    for (const record of [...this.records.values()].reverse()) {
+      const { anchor, position, hostElement, id } = record;
+      if (!hostElement.isConnected || !anchor.isConnected) {
+        dead.push(id);
+        continue;
+      }
+      let byPosition = nearest.get(anchor);
+      if (!byPosition) {
+        byPosition = new Map();
+        nearest.set(anchor, byPosition);
+      }
+      const previous = byPosition.get(position);
+      const target = previous ?? anchor;
+      const side = previous
+        ? position === 'afterbegin' || position === 'afterend'
+          ? 'afterend'
+          : 'beforebegin'
+        : position;
+      if (adjacentElement(target, side) !== hostElement) {
+        if (!this.spendRepair(id)) continue;
+        try {
+          if (!target.insertAdjacentElement(side, hostElement)) {
+            dead.push(id);
+            continue;
+          }
+        } catch {
+          dead.push(id);
+          continue;
+        }
+      }
+      byPosition.set(position, hostElement);
+    }
+    for (const id of dead) this.destroy(id);
   }
 }
 
@@ -438,6 +468,28 @@ export function createSatellite(anchor: Element, node: ReactNode, options?: Crea
  */
 export function releaseSatellites(surfaceShadowRoot: ShadowRoot): void {
   satellites.release(surfaceShadowRoot);
+}
+
+/**
+ * Satellites share the host surface's React tree, where an uncaught render
+ * error unmounts everything. Contain it to the satellite that threw (React
+ * still logs it); new content from `update()` gets a fresh attempt.
+ */
+class SatelliteBoundary extends Component<{ record: SatelliteRecord }, { failed: boolean }> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  override componentDidUpdate({ record }: { record: SatelliteRecord }) {
+    if (this.state.failed && record.node !== this.props.record.node) this.setState({ failed: false });
+  }
+
+  override render() {
+    const { node, rootElement } = this.props.record;
+    return this.state.failed ? null : createPortal(node, rootElement);
+  }
 }
 
 /**
@@ -477,5 +529,11 @@ export function SatelliteOutlet() {
     }
   }, [env.kind, hasRecords]);
 
-  return <>{records.map((record) => createPortal(record.node, record.rootElement, record.id))}</>;
+  return (
+    <>
+      {records.map((record) => (
+        <SatelliteBoundary key={record.id} record={record} />
+      ))}
+    </>
+  );
 }
