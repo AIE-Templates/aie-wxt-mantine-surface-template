@@ -14,16 +14,18 @@
  * with a per-item snapshot cache — seeded by the first async read, kept fresh
  * by `watch`, and shared across all components observing the same item (so N
  * consumers trigger one read, not N). Until the first read resolves, the
- * snapshot is the item's `fallback`.
+ * snapshot is the item's `fallback`, or the `initial` value a caller already
+ * read (e.g. hydrated before first paint).
  *
  * Writes are optimistic: `setValue` updates the snapshot synchronously, so a
- * controlled input re-renders with what was typed and keeps its caret. While
- * this context has writes in flight, watch events (echoes of its own earlier,
- * now stale values) are ignored; once the last write settles, one fresh read
- * reconciles with anything another surface wrote meanwhile.
+ * controlled input re-renders with what was typed and keeps its caret. A watch
+ * event only signals a change: it can be the echo of an earlier local write and
+ * may arrive after a later one has settled, so the store reads the committed
+ * value instead of trusting the event. While this context has writes in flight
+ * events are ignored; one read follows once the last write settles.
  */
 
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useState, useSyncExternalStore } from 'react';
 
 /**
  * Minimal shape of a WXT `storage.defineItem(...)` result that we depend on.
@@ -38,13 +40,15 @@ import { useCallback, useSyncExternalStore } from 'react';
 export interface ReactiveStorageItem<T> {
   getValue: () => Promise<T>;
   setValue: (value: T) => Promise<void>;
-  watch: (callback: (value: T) => void) => () => void;
+  watch: (callback: () => void) => () => void;
   fallback: T;
 }
 
 interface SnapshotStore<T> {
   value: T;
   subscribe: (listener: () => void) => () => void;
+  /** Seed the snapshot; ignored once anything is subscribed or being written. */
+  seed: (value: T) => void;
   write: (value: T) => void;
 }
 
@@ -79,11 +83,9 @@ function getStore<T>(item: ReactiveStorageItem<T>): SnapshotStore<T> {
       listeners.add(listener);
       if (listeners.size === 1) {
         // Subscribe before reading; one watcher/read per item, shared by all
-        // consumers. A watch event or final unsubscribe invalidates the read.
-        unwatch = item.watch((value) => {
-          if (pendingWrites > 0) return;
-          revision++;
-          publish(value);
+        // consumers. A newer read or final unsubscribe invalidates the read.
+        unwatch = item.watch(() => {
+          if (pendingWrites === 0) read();
         });
         read();
       }
@@ -95,6 +97,9 @@ function getStore<T>(item: ReactiveStorageItem<T>): SnapshotStore<T> {
           unwatch = undefined;
         }
       };
+    },
+    seed(value) {
+      if (listeners.size === 0 && pendingWrites === 0) store.value = value;
     },
     write(value) {
       pendingWrites++;
@@ -117,8 +122,12 @@ function getStore<T>(item: ReactiveStorageItem<T>): SnapshotStore<T> {
   return store;
 }
 
-export function useExtStorage<T>(item: ReactiveStorageItem<T>): readonly [T, (value: T) => void] {
+export function useExtStorage<T>(item: ReactiveStorageItem<T>, initial?: T): readonly [T, (value: T) => void] {
   const store = getStore(item);
+  // Before the first snapshot is taken, and only on this component's first render.
+  useState(() => {
+    if (initial !== undefined) store.seed(initial);
+  });
   const getSnapshot = useCallback(() => store.value, [store]);
   const value = useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
 

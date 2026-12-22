@@ -27,7 +27,7 @@ In a fork with a fixed component set, replace the single `@mantine/core/styles.l
 
 Extend this list for every component rendered across your surfaces, including those used internally by Select, modals and notifications. Keep the notifications package stylesheet. Build and run the CSS and surface audits for both browsers, then compare the byte size of `surface-css/content.css` before and after and exercise the components in a shadow surface. [Mantine CSS files and dependency order](https://mantine.dev/styles/css-files-list/)
 
-The PostCSS plugin automatically anchors plain `:root, :host` pairs. For a third-party stylesheet with variables on a standalone `:root`, patch the vendor rule to include `.aie-surface-root` in the same selector list (use your project prefix). Preserve the layer and any theme qualifiers on the added branch. The default virtual module rewrites root selectors at build time. The extension also includes `parsel-js` to support callers passing raw CSS to `createShadowSurfaceUi`.
+The PostCSS plugin automatically anchors plain `:root, :host` pairs. For a third-party stylesheet with variables on a standalone `:root`, patch the vendor rule to include `.aie-surface-root` in the same selector list (use your project prefix). Preserve the layer and any theme qualifiers on the added branch. `virtual:surface-css` rewrites root selectors at build time; `createShadowSurfaceUi` uses the CSS it receives as is.
 
 ## Externally controlled light/dark mode
 

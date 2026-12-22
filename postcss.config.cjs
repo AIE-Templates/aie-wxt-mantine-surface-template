@@ -51,9 +51,11 @@ module.exports = {
     // the shadow content entry, vite-plugins/inline-surface-css drops the
     // @property rules (ignored inside shadow roots) and removes this block's
     // @supports gate, so the fallback supplies the initial values there.
+    //
+    // `__PREFIX__` is the placeholder our own stylesheets use for the prefix.
     require('postcss-replace')({
-      pattern: /(--tw-)/g,
-      data: { '--tw-': `--${PROJECT_PREFIX}-tw-` },
+      pattern: /(--tw-|__PREFIX__)/g,
+      data: { '--tw-': `--${PROJECT_PREFIX}-tw-`, __PREFIX__: PROJECT_PREFIX },
     }),
     anchorSurfaceRoot,
   ],

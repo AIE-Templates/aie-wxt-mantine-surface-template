@@ -27,7 +27,7 @@
 
 모든 surface에서 사용하는 컴포넌트와 Select, 모달, 알림이 내부에서 사용하는 컴포넌트의 스타일을 추가합니다. 알림 패키지의 스타일도 유지합니다. 두 브라우저용 빌드와 CSS 및 surface 감사를 실행한 뒤 변경 전후 `surface-css/content.css`의 바이트 수를 비교하고 shadow surface에서 컴포넌트를 직접 확인합니다. [Mantine CSS 파일과 의존성 순서](https://mantine.dev/styles/css-files-list/)
 
-PostCSS는 기본 `:root, :host` 쌍을 자동 처리합니다. 외부 스타일시트가 단독 `:root`에 변수를 선언한다면 의존성에 패치를 적용해 같은 규칙의 선택자 목록에 프로젝트 접두사를 사용한 `.aie-surface-root`를 추가하고 레이어와 테마 조건을 유지합니다. 기본 가상 모듈은 빌드 시점에 루트 선택자를 변환합니다. 확장 프로그램에는 `createShadowSurfaceUi`에 원본 CSS를 전달하는 호출자를 위해 `parsel-js`도 포함됩니다.
+PostCSS는 기본 `:root, :host` 쌍을 자동 처리합니다. 외부 스타일시트가 단독 `:root`에 변수를 선언한다면 의존성에 패치를 적용해 같은 규칙의 선택자 목록에 프로젝트 접두사를 사용한 `.aie-surface-root`를 추가하고 레이어와 테마 조건을 유지합니다. `virtual:surface-css`는 빌드 시점에 루트 선택자를 변환하며, `createShadowSurfaceUi`는 전달받은 CSS를 그대로 사용합니다.
 
 ## 동적 밝은/어두운 테마
 

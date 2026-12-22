@@ -8,8 +8,7 @@
  * PROJECT_PREFIX itself lives in `prefix.cjs` at the repo root — the ONE place
  * to change when forking. It is plain CommonJS so the non-TS build tooling that
  * also needs the prefix (postcss.config.cjs, scripts/audit-css-vars.mjs) reads
- * the exact same literal. Only global.css mirrors it by hand (CSS can't import);
- * a test in ./index.test.ts guards that mirror.
+ * the exact same literal. Stylesheets write `__PREFIX__`, which PostCSS replaces.
  */
 
 import { PROJECT_PREFIX } from '../../prefix.cjs';
@@ -32,7 +31,7 @@ export const SURFACE_ROOT_CLASS = `${PROJECT_PREFIX}-surface-root`;
 
 /**
  * Layered z-index plan for in-page UI. Mirrored as CSS variables in
- * react-app/styles/global.css — keep both in sync.
+ * react-app/styles/global.css — keep both in sync (./index.test.ts checks).
  *
  * Values are deliberately expressible in ≤6 significant digits (trailing
  * zeros carry no precision: 2146250000 = 2.14625e9 = 6 sig digits).

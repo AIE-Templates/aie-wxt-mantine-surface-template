@@ -3,8 +3,11 @@
  * page <head>; the shadow surface adopts it from the bundled
  * virtual:surface-css string as one sheet that satellites share.
  *
- * `:root, .<prefix>-surface-root` double selector: `:root` matches in document
- * surfaces; `.<prefix>-surface-root` matches the surface root INSIDE shadow
+ * `__PREFIX__` stands for PROJECT_PREFIX (prefix.cjs); postcss.config.cjs
+ * substitutes it in every stylesheet, CSS Modules included.
+ *
+ * `:root, .__PREFIX__-surface-root` double selector: `:root` matches in document
+ * surfaces; `.__PREFIX__-surface-root` matches the surface root INSIDE shadow
  * roots. The surface root is what these variables rely on: host elements live
  * in the page DOM where host-page selectors can reach them, and outer document
  * styles beat `:host` rules in the cascade, whereas variables defined inside
@@ -42,7 +45,7 @@
 @custom-variant dark (&:where([data-mantine-color-scheme='dark'], [data-mantine-color-scheme='dark'] *));
 
 :root,
-.aie-surface-root {
+.__PREFIX__-surface-root {
   /* Counter host-page inherited typography at the isolation boundary. */
   font-family:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue',
@@ -50,31 +53,31 @@
 
   /* Layered z-index plan (mirrors Z_INDEX in src/constants — see the note
      there on why values stay within 6 significant digits). */
-  --aie-z-float-ui: 2146000000;
-  --aie-z-main-ui: 2146100000;
-  --aie-z-modal: 2146200000;
-  --aie-z-popover: 2146250000;
-  --aie-z-notification: 2146300000;
-  --aie-z-max: 2147400000;
+  --__PREFIX__-z-float-ui: 2146000000;
+  --__PREFIX__-z-main-ui: 2146100000;
+  --__PREFIX__-z-modal: 2146200000;
+  --__PREFIX__-z-popover: 2146250000;
+  --__PREFIX__-z-notification: 2146300000;
+  --__PREFIX__-z-max: 2147400000;
 
-  --aie-sb-track-color: transparent;
-  --aie-sb-thumb-color: #868e96;
-  --aie-sb-size: 5px;
+  --__PREFIX__-sb-track-color: transparent;
+  --__PREFIX__-sb-thumb-color: #868e96;
+  --__PREFIX__-sb-size: 5px;
 }
 
 @layer base {
   ::-webkit-scrollbar {
-    width: var(--aie-sb-size);
-    height: var(--aie-sb-size);
+    width: var(--__PREFIX__-sb-size);
+    height: var(--__PREFIX__-sb-size);
   }
 
   ::-webkit-scrollbar-track {
-    background: var(--aie-sb-track-color);
+    background: var(--__PREFIX__-sb-track-color);
     border-radius: 5px;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: var(--aie-sb-thumb-color);
+    background: var(--__PREFIX__-sb-thumb-color);
     border-radius: 5px;
   }
 
@@ -84,8 +87,8 @@
      Layered in `base` so `@layer mantine` (e.g. ScrollArea `scrollbar-width: none`) wins. */
   @supports not selector(::-webkit-scrollbar) {
     :root,
-    .aie-surface-root {
-      scrollbar-color: var(--aie-sb-thumb-color) var(--aie-sb-track-color);
+    .__PREFIX__-surface-root {
+      scrollbar-color: var(--__PREFIX__-sb-thumb-color) var(--__PREFIX__-sb-track-color);
     }
 
     :where(*) {
@@ -101,7 +104,7 @@
 }
 
 /* Every surface root (shadow root div, satellite root div, …). */
-.aie-surface-root {
+.__PREFIX__-surface-root {
   font-family: var(--mantine-font-family);
   font-size: var(--mantine-font-size-md);
   line-height: var(--mantine-line-height);

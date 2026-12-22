@@ -27,7 +27,7 @@
 
 すべての surface で使うコンポーネントと、Select、モーダル、通知が内部で使うコンポーネントのスタイルを追加します。通知パッケージのスタイルも残してください。両ブラウザー向けにビルドして CSS と surface の監査を実行し、変更前後の `surface-css/content.css` のバイト数を比較して、shadow surface 上で各コンポーネントを操作してください。[Mantine の CSS ファイルと依存順序](https://mantine.dev/styles/css-files-list/)
 
-PostCSS は通常の `:root, :host` の組を自動処理します。第三者の CSS が単独の `:root` 上で変数を宣言する場合は、元のルールのセレクターリストにプロジェクトの接頭辞を使った `.aie-surface-root` を追加するパッチを適用し、レイヤーとテーマ条件を維持します。既定の仮想モジュールはビルド時にルートセレクターを書き換えます。生の CSS を `createShadowSurfaceUi` に渡す場合に備えて、拡張機能には `parsel-js` も含まれます。
+PostCSS は通常の `:root, :host` の組を自動処理します。第三者の CSS が単独の `:root` 上で変数を宣言する場合は、元のルールのセレクターリストにプロジェクトの接頭辞を使った `.aie-surface-root` を追加するパッチを適用し、レイヤーとテーマ条件を維持します。`virtual:surface-css` はビルド時にルートセレクターを書き換えます。`createShadowSurfaceUi` は受け取った CSS をそのまま使用します。
 
 ## 動的な明暗テーマ
 

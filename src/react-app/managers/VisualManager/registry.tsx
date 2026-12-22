@@ -1,134 +1,68 @@
 /**
  * @module VisualManager/registry
  *
- * Orchestrator of the visual subsystem: owns React state for visual
- * preferences, persists them to WXT storage, and keeps every surface in
- * sync by watching the same storage items.
+ * Orchestrator of the visual subsystem: binds the visual preferences to their
+ * WXT storage items (useExtStorage persists them and keeps every surface in
+ * sync) and derives the Mantine theme inputs from them.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
+import { useCallback, useMemo, type PropsWithChildren } from 'react';
 import { useSurface } from '@/surface/context';
 import { getSystemColorScheme, useSurfaceColorScheme } from '@/surface/use-color-scheme';
+import { useExtStorage } from '@/react-app/hooks/useExtStorage';
 import MantineRegistry from './components/MantineRegistry';
 import VisualContextProvider from './context';
-import type { VisualColorScheme, VisualDirection, VisualPrimaryColor } from './defs';
+import type { VisualPrimaryColor } from './defs';
 import type { VisualPersistentState } from './persistent-util';
 import { resolvePrimaryColor } from './primaryColor';
-import { colorSchemePreference, directionPreference, primaryColorPreference } from './storages';
+import { visualColorSchemeStorage, visualDirectionStorage, visualPrimaryColorStorage } from './storages';
 
 export interface VisualManagerRegistryProps extends PropsWithChildren {
   persistentState: VisualPersistentState;
 }
 
-type VisualKey = keyof VisualPersistentState;
-
 const VisualManagerRegistry = ({ persistentState, children }: VisualManagerRegistryProps) => {
-  const [state, setState] = useState(persistentState);
+  // Seeded with the hydrated values, then live: a change made in any surface
+  // (popup, sidepanel, in-page UI) reaches this one through the storage item.
+  const [colorScheme, setColorScheme] = useExtStorage(visualColorSchemeStorage, persistentState.colorScheme);
+  const [direction, setDirection] = useExtStorage(visualDirectionStorage, persistentState.direction);
+  const [primaryColor, savePrimaryColor] = useExtStorage(visualPrimaryColorStorage, persistentState.primaryColor);
   const env = useSurface();
-  const activeColorScheme = useSurfaceColorScheme(state.colorScheme, env.colorSchemeStrategy);
-  const palette = useMemo(() => resolvePrimaryColor(state.primaryColor), [state.primaryColor]);
-  // Per preference: bumped by every newer value (watch event, local change)
-  // so a catch-up read cannot overwrite it.
-  const revisions = useRef<Record<VisualKey, number>>({ colorScheme: 0, direction: 0, primaryColor: 0 });
-  const update = useCallback(<K extends VisualKey>(key: K, value: VisualPersistentState[K]) => {
-    revisions.current[key]++;
-    setState((s) => (s[key] === value ? s : { ...s, [key]: value }));
-  }, []);
-
-  // Cross-surface sync: another surface (popup, sidepanel, in-page UI)
-  // changed a preference → storage watch fires here → this surface follows.
-  // `persistentState` was read before this subscription existed, so read once
-  // more after subscribing to catch a change made in between.
-  useEffect(() => {
-    let active = true;
-    const follow = <K extends VisualKey>(
-      key: K,
-      item: {
-        watch: (callback: (value: VisualPersistentState[K]) => void) => () => void;
-        getValue: () => Promise<VisualPersistentState[K]>;
-      }
-    ) => {
-      const unwatch = item.watch((value) => update(key, value));
-      const readRevision = revisions.current[key];
-      item
-        .getValue()
-        .then((value) => {
-          if (active && revisions.current[key] === readRevision) update(key, value);
-        })
-        .catch((error) => {
-          console.warn(`[VisualManager] failed to read ${key}`, error);
-        });
-      return unwatch;
-    };
-    const unwatchers = [
-      follow('colorScheme', colorSchemePreference),
-      follow('direction', directionPreference),
-      follow('primaryColor', primaryColorPreference),
-    ];
-    return () => {
-      active = false;
-      unwatchers.forEach((unwatch) => unwatch());
-    };
-  }, [update]);
-
-  const setColorScheme = useCallback(
-    (next: VisualColorScheme) => {
-      update('colorScheme', next);
-      colorSchemePreference.setValue(next).catch((error) => {
-        console.warn('[VisualManager] failed to persist color scheme', error);
-      });
-    },
-    [update]
-  );
+  const activeColorScheme = useSurfaceColorScheme(colorScheme, env.colorSchemeStrategy);
+  const palette = useMemo(() => resolvePrimaryColor(primaryColor), [primaryColor]);
 
   const toggleColorScheme = useCallback(() => {
-    const saved = state.colorScheme === 'auto' ? getSystemColorScheme() : state.colorScheme;
+    const saved = colorScheme === 'auto' ? getSystemColorScheme() : colorScheme;
     setColorScheme(saved === 'dark' ? 'light' : 'dark');
-  }, [state.colorScheme, setColorScheme]);
-
-  const setDirection = useCallback(
-    (direction: VisualDirection) => {
-      update('direction', direction);
-      directionPreference.setValue(direction).catch((error) => {
-        console.warn('[VisualManager] failed to persist direction', error);
-      });
-    },
-    [update]
-  );
-
-  const onPrimaryColorChange = useCallback(
-    (next: VisualPrimaryColor) => {
-      const { preference } = resolvePrimaryColor(next);
-      update('primaryColor', preference);
-      primaryColorPreference.setValue(preference).catch((error) => {
-        console.warn('[VisualManager] failed to persist primary color', error);
-      });
-    },
-    [update]
-  );
+  }, [colorScheme, setColorScheme]);
 
   const toggleDirection = useCallback(
-    () => setDirection(state.direction === 'ltr' ? 'rtl' : 'ltr'),
-    [state.direction, setDirection]
+    () => setDirection(direction === 'ltr' ? 'rtl' : 'ltr'),
+    [direction, setDirection]
+  );
+
+  const setPrimaryColor = useCallback(
+    (next: VisualPrimaryColor) => savePrimaryColor(resolvePrimaryColor(next).preference),
+    [savePrimaryColor]
   );
 
   return (
     <MantineRegistry
       colorScheme={activeColorScheme}
-      direction={state.direction}
+      direction={direction}
       palette={palette.theme}
       onDirectionChange={setDirection}
     >
       <VisualContextProvider
-        colorScheme={state.colorScheme}
+        colorScheme={colorScheme}
         activeColorScheme={activeColorScheme}
-        direction={state.direction}
+        direction={direction}
         primaryColor={palette.preference}
         setColorScheme={setColorScheme}
         toggleColorScheme={toggleColorScheme}
         setDirection={setDirection}
         toggleDirection={toggleDirection}
-        setPrimaryColor={onPrimaryColorChange}
+        setPrimaryColor={setPrimaryColor}
       >
         {children}
       </VisualContextProvider>
