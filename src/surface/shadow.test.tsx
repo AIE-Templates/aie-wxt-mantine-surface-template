@@ -64,6 +64,23 @@ it('mounts style + div directly under the shadow root and adopts the static CSS 
   expect(ui.shadow.adoptedStyleSheets).toHaveLength(1);
 });
 
+it('warns in development about :root rules, which match nothing in a shadow root', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const create = (css: string) => {
+      const ctx = new ContentScriptContext('shadow-test');
+      contexts.push(ctx);
+      return createShadowSurfaceUi(ctx, { name: 'aie-shadow-test', css, onMount: vi.fn() });
+    };
+    await create('/* :root */ :host { --probe: 1px; }');
+    expect(warn).not.toHaveBeenCalled();
+    await create(':root { --probe: 1px; }');
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(':root'));
+  } finally {
+    warn.mockRestore();
+  }
+});
+
 it('measures rem at each fresh mount, after the host applies its font size', async () => {
   const html = document.documentElement;
   const previous = html.style.fontSize;

@@ -105,6 +105,9 @@ function attachStaticStyles(shadowRoot: ShadowRoot, before: Node, css: string) {
 export async function createShadowSurfaceUi<TMounted>(ctx: ShadowRootUiCtx, options: ShadowSurfaceOptions<TMounted>) {
   // Attached by us rather than passed to WXT, so the sheet can be shared.
   const css = options.css;
+  if (import.meta.env.DEV && css && /:root\b/i.test(css.replace(/\/\*[\s\S]*?\*\//g, ''))) {
+    console.warn('[surface/shadow] `:root` matches nothing in a shadow root; use virtual:surface-css or `:host`');
+  }
   let stylesAttached = false;
   // WXT calls onMount on every mount(); remembered so a repeated mount()
   // without remove() reuses the app instead of starting a second one.
