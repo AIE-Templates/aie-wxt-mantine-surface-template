@@ -482,8 +482,8 @@ class SatelliteBoundary extends Component<{ record: SatelliteRecord }, { failed:
     return { failed: true };
   }
 
-  override componentDidUpdate({ record }: { record: SatelliteRecord }) {
-    if (this.state.failed && record.node !== this.props.record.node) this.setState({ failed: false });
+  override componentDidUpdate(previous: { record: SatelliteRecord }, { failed }: { failed: boolean }) {
+    if (failed && previous.record.node !== this.props.record.node) this.setState({ failed: false });
   }
 
   override render() {
