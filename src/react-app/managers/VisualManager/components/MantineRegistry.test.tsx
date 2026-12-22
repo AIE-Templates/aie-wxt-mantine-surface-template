@@ -459,6 +459,13 @@ it('contains a satellite render error and recovers when its content is updated',
   expect(text(broken)).toBe('');
   act(() => broken.update('recovered'));
   expect(text(broken)).toBe('recovered');
+
+  // Replacing working content with content that throws must not trigger a retry.
+  const caught = vi.mocked(console.error);
+  caught.mockClear();
+  act(() => broken.update(<Broken />));
+  expect(text(broken)).toBe('');
+  expect(caught).toHaveBeenCalledTimes(1);
   act(() => {
     healthy.destroy();
     broken.destroy();
